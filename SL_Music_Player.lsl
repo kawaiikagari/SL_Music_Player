@@ -1,5 +1,5 @@
-// SL_Music_Player | Version: v0.1.0
-// Original source: SL_Music_Player_QueueFix.txt | Imported into Git history
+// SL_Music_Player | Version: v0.2.0
+// Original source: SL_Music_Player_TestMode_JP_EN.txt | Imported into Git history
 // Second Life / Mono LSL. Put this script and sounds in the SAME prim.
 // Sound names: title_001, title_002 ... (optional .wav suffix).
 // Optional notecard: SL_MUSIC_TIMING ; title|normal seconds|last seconds
@@ -11,7 +11,7 @@ string TIMING_CARD = "SL_MUSIC_TIMING";
 float DEFAULT_SECONDS = 29.5;
 float QUEUE_GUARD = 1.0;
 float PRELOAD_SLEEP_MARGIN = 3.5;
-integer DEBUG_BOUNDARIES = TRUE;
+integer gTestMode = FALSE;
 integer PRELOAD_AHEAD = 2;
 integer MAX_SOUNDS = 120;
 integer MAX_TRACKS = 20;
@@ -48,6 +48,23 @@ integer gListener;
 integer gLoading = FALSE;
 integer gLine;
 key gQuery = NULL_KEY;
+
+// Notifications are owner chat only. Normal mode is silent.
+notify(string message)
+{
+    if (gTestMode) llOwnerSay(message);
+}
+
+string tr(integer jp, string japanese, string english)
+{
+    if (jp) return japanese;
+    return english;
+}
+
+integer isJapanese(key avatar)
+{
+    return llGetSubString(llToLower(llGetAgentLanguage(avatar)), 0, 1) == "ja";
+}
 
 integer utf8Bytes(string text)
 {
@@ -134,7 +151,7 @@ scanSounds()
     if (overflow || llGetListLength(candidates) > MAX_TRACKS)
     {
         gSounds = [];
-        llOwnerSay("音声が上限を超えています。1台につき120分割・20曲以内にしてください。");
+        notify("音声が上限を超えています。1台につき120分割・20曲以内にしてください。");
         return;
     }
     candidates = llListSort(candidates, 1, TRUE);
@@ -151,7 +168,7 @@ scanSounds()
             if (partNumber(llList2String(files, j)) != j + 1) valid = FALSE;
         }
         if (valid) gTitles += [title];
-        else llOwnerSay("連番の欠番・重複のため除外: " + title + "（001開始の連番にしてください）");
+        else notify("連番の欠番・重複のため除外: " + title + "（001開始の連番にしてください）");
     }
 }
 
@@ -164,31 +181,32 @@ float clipSeconds(integer clip)
     return llList2Float(gNormalSeconds, idx);
 }
 
-string repeatText()
+string repeatText(integer jp)
 {
-    if (gRepeat == 1) return "1曲";
-    if (gRepeat == 2) return "全曲";
+    if (gRepeat == 1) return tr(jp, "1曲", "One");
+    if (gRepeat == 2) return tr(jp, "全曲", "All");
     return "OFF";
 }
 
-string stateText()
+string stateText(integer jp)
 {
-    if (gLoading) return "設定読込中";
-    if (gPhase == 1) return "先読み中 " + (string)(gWarmIndex - gClip) + "/" + (string)(gWarmEnd - gClip);
-    if (gPhase == 2) return "再生準備中";
-    if (gPhase == 3) return "再生中 " + (string)(gClip + 1) + "/" + (string)llGetListLength(gPlaylist);
-    if (gPaused) return "一時停止（再開は現在区間の先頭）";
-    return "停止中";
+    if (gLoading) return tr(jp, "設定読込中", "Loading settings");
+    if (gPhase == 1) return tr(jp, "先読み中 ", "Preloading ") + (string)(gWarmIndex - gClip) + "/" + (string)(gWarmEnd - gClip);
+    if (gPhase == 2) return tr(jp, "再生準備中", "Preparing");
+    if (gPhase == 3) return tr(jp, "再生中 ", "Playing ") + (string)(gClip + 1) + "/" + (string)llGetListLength(gPlaylist);
+    if (gPaused) return tr(jp, "一時停止（再開は現在区間の先頭）", "Paused (resume from clip start)");
+    return tr(jp, "停止中", "Stopped");
 }
 
 updateHover()
 {
+    integer jp = isJapanese(llGetOwner());
     if (!gHover) { llSetText("", ZERO_VECTOR, 0.0); return; }
-    string title = "音声なし";
+    string title = tr(jp, "音声なし", "No sounds");
     if (llGetListLength(gTitles) > 0) title = llList2String(gTitles, gSelected);
-    llSetText(shortText(title, 90) + "\n" + stateText()
-        + "\n音量 " + (string)llRound(gVolume * 100.0) + "% / リピート "
-        + repeatText() + "\nタッチで操作（誰でも利用可）", <0.9, 0.85, 0.65>, 1.0);
+    llSetText(shortText(title, 90) + "\n" + stateText(jp)
+        + tr(jp, "\n音量 ", "\nVolume ") + (string)llRound(gVolume * 100.0) + tr(jp, "% / リピート ", "% / Repeat ")
+        + repeatText(jp) + tr(jp, "\nタッチで操作（誰でも利用可）", "\nTouch to operate (everyone)"), <0.9, 0.85, 0.65>, 1.0);
 }
 
 stopAudio(integer rewind)
@@ -254,12 +272,67 @@ setSession(key avatar, integer menu, integer page)
     }
 }
 
+string buttonEnglish(string label)
+{
+    if (label == "前ページ") return "Prev Page";
+    if (label == "次ページ") return "Next Page";
+    if (label == "戻る") return "Back";
+    if (label == "停止") return "Stop";
+    if (label == "閉じる") return "Close";
+    if (label == "距離−") return "Radius -";
+    if (label == "距離＋") return "Radius +";
+    if (label == "表示切替") return "Toggle Text";
+    if (label == "待機−") return "Wait -";
+    if (label == "待機＋") return "Wait +";
+    if (label == "再読込") return "Reload";
+    if (label == "再生") return "Play";
+    if (label == "一時停止") return "Pause";
+    if (label == "前の曲") return "Prev Track";
+    if (label == "次の曲") return "Next Track";
+    if (label == "曲一覧") return "Tracks";
+    if (label == "音量−") return "Volume -";
+    if (label == "音量＋") return "Volume +";
+    if (label == "リピート") return "Repeat";
+    if (label == "設定") return "Settings";
+    if (label == "先読み") return "Preload";
+    if (label == "通知切替") return "Toggle Notice";
+    return label;
+}
+
+string buttonJapanese(string label)
+{
+    if (label == "Prev Page") return "前ページ";
+    if (label == "Next Page") return "次ページ";
+    if (label == "Back") return "戻る";
+    if (label == "Stop") return "停止";
+    if (label == "Close") return "閉じる";
+    if (label == "Radius -") return "距離−";
+    if (label == "Radius +") return "距離＋";
+    if (label == "Toggle Text") return "表示切替";
+    if (label == "Wait -") return "待機−";
+    if (label == "Wait +") return "待機＋";
+    if (label == "Reload") return "再読込";
+    if (label == "Play") return "再生";
+    if (label == "Pause") return "一時停止";
+    if (label == "Prev Track") return "前の曲";
+    if (label == "Next Track") return "次の曲";
+    if (label == "Tracks") return "曲一覧";
+    if (label == "Volume -") return "音量−";
+    if (label == "Volume +") return "音量＋";
+    if (label == "Repeat") return "リピート";
+    if (label == "Settings") return "設定";
+    if (label == "Preload") return "先読み";
+    if (label == "Toggle Notice") return "通知切替";
+    return label;
+}
+
 showMenu(key avatar, integer menu, integer page)
 {
+    integer jp = isJapanese(avatar);
     integer count = llGetListLength(gTitles);
-    string title = "音声なし";
+    string title = tr(jp, "音声なし", "No sounds");
     if (count > 0) title = llList2String(gTitles, gSelected);
-    string text = "♪ " + shortText(title, 84) + "\n" + stateText();
+    string text = "♪ " + shortText(title, 84) + "\n" + stateText(jp);
     list buttons;
     if (menu == 1)
     {
@@ -267,7 +340,7 @@ showMenu(key avatar, integer menu, integer page)
         if (pages < 1) pages = 1;
         if (page < 0) page = pages - 1;
         if (page >= pages) page = 0;
-        text = "曲一覧 " + (string)(page + 1) + "/" + (string)pages + "（番号で再生）\n";
+        text = tr(jp, "曲一覧 ", "Tracks ") + (string)(page + 1) + "/" + (string)pages + tr(jp, "（番号で再生）\n", " (select number)\n");
         integer i;
         for (i = 0; i < 4 && page * 4 + i < count; ++i)
         {
@@ -279,18 +352,29 @@ showMenu(key avatar, integer menu, integer page)
     }
     else if (menu == 2)
     {
-        text += "\n距離 " + (string)llRound(gRadius) + "m"
-            + " / 先読み後の待機 " + (string)llRound(gCacheWait) + "秒"
-            + "\n再読込は再生を止め、音声と設定を読み直します。";
-        buttons = ["距離−", "距離＋", "表示切替", "待機−", "待機＋", "再読込", "戻る", "停止", "閉じる"];
+        text += tr(jp, "\n距離 ", "\nRadius ") + (string)llRound(gRadius) + "m"
+            + tr(jp, " / 先読み後の待機 ", " / Preload wait ") + (string)llRound(gCacheWait) + tr(jp, "秒", " sec")
+            + tr(jp, "\n再読込は再生を止め、音声と設定を読み直します。", "\nReload stops playback and reloads settings.");
+        buttons = ["距離−", "距離＋", "表示切替", "待機−", "待機＋", "再読込", "通知切替", "戻る", "停止", "閉じる"];
     }
     else
     {
         menu = 0;
-        text += "\n音量 " + (string)llRound(gVolume * 100.0) + "% / リピート " + repeatText()
-            + "\n現在区間を含め最大3区間を読み込みます。\n閉じる：メニューのみ閉じます。";
+        text += tr(jp, "\n音量 ", "\nVolume ") + (string)llRound(gVolume * 100.0) + tr(jp, "% / リピート ", "% / Repeat ") + repeatText(jp)
+            + tr(jp, "\n現在区間を含め最大3区間を読み込みます。\n閉じる：メニューのみ閉じます。", "\nPreload up to 3 clips including current.\nClose dismisses menu only.");
         buttons = ["再生", "一時停止", "停止", "前の曲", "次の曲", "曲一覧",
             "音量−", "音量＋", "リピート", "設定", "先読み", "閉じる"];
+    }
+    if (menu != 1)
+    {
+        if (gTestMode) text += tr(jp, "\n通知ON：テストモード", "\nNotifications ON: Test mode");
+        else text += tr(jp, "\n通知OFF：通常モード", "\nNotifications OFF: Normal mode");
+    }
+    if (!jp)
+    {
+        integer j;
+        for (j = 0; j < llGetListLength(buttons); ++j)
+            buttons = llListReplaceList(buttons, [buttonEnglish(llList2String(buttons, j))], j, j);
     }
     setSession(avatar, menu, page);
     llDialog(avatar, shortText(text, 480), buttons, gChannel);
@@ -301,13 +385,13 @@ loadTimingLine(string text)
     text = llStringTrim(text, STRING_TRIM);
     if (text == "" || llGetSubString(text, 0, 0) == "#") return;
     list fields = llParseStringKeepNulls(text, ["|"], []);
-    if (llGetListLength(fields) != 3) { llOwnerSay("設定形式エラー: " + text); return; }
+    if (llGetListLength(fields) != 3) { notify("設定形式エラー: " + text); return; }
     string title = llStringTrim(llList2String(fields, 0), STRING_TRIM);
     float normal = (float)llList2String(fields, 1);
     float last = (float)llList2String(fields, 2);
     if (normal < 5.0 || normal > 30.0 || last < 0.05 || last > 30.0)
     {
-        llOwnerSay("通常区間は5〜30秒、最終区間は0.05〜30秒にしてください: " + title);
+        notify("通常区間は5〜30秒、最終区間は0.05〜30秒にしてください: " + title);
         return;
     }
     if (llListFindList(gTitles, [title]) < 0) return;
@@ -332,7 +416,7 @@ default
         llSetSoundQueueing(FALSE);
         llStopSound();
         llSetSoundRadius(gRadius);
-        llSetTouchText("音楽プレーヤー");
+        llSetTouchText(tr(isJapanese(llGetOwner()), "音楽プレーヤー", "Music Player"));
         llSetClickAction(CLICK_ACTION_TOUCH);
         scanSounds();
         // Exact fallback for this delivered song, even without the notecard.
@@ -349,7 +433,7 @@ default
             gQuery = llGetNotecardLine(TIMING_CARD, gLine);
         }
         updateHover();
-        llOwnerSay("プレーヤー準備: " + (string)llGetListLength(gTitles)
+        notify("プレーヤー準備: " + (string)llGetListLength(gTitles)
             + "曲。全員がタッチ操作できます。最大3区間読み込み＋再生キュー有効。");
     }
 
@@ -400,6 +484,7 @@ default
         }
         integer menu = llList2Integer(gSessions, session + 1);
         integer page = llList2Integer(gSessions, session + 2);
+        message = buttonJapanese(message);
         if (message == "閉じる")
         {
             gSessions = llDeleteSubList(gSessions, session, session + 3);
@@ -429,7 +514,8 @@ default
         }
         if (menu == 2)
         {
-            if (message == "距離−") gRadius -= 5.0;
+            if (message == "通知切替") gTestMode = !gTestMode;
+            else if (message == "距離−") gRadius -= 5.0;
             else if (message == "距離＋") gRadius += 5.0;
             else if (message == "待機−") gCacheWait -= 1.0;
             else if (message == "待機＋") gCacheWait += 1.0;
@@ -505,7 +591,7 @@ default
             llPlaySound(llList2String(gPlaylist, gClip), gVolume);
             gClipStart = llGetTime();
             gClipEnd = gClipStart + clipSeconds(gClip);
-            if (DEBUG_BOUNDARIES) llOwnerSay("START " + llList2String(gPlaylist, gClip) + " clock=" + (string)gClipStart + " duration=" + (string)clipSeconds(gClip));
+            if (gTestMode) notify("START " + llList2String(gPlaylist, gClip) + " clock=" + (string)gClipStart + " duration=" + (string)clipSeconds(gClip));
             gLastQueued = gClip;
             // Queue the second clip through the same delayed path as all others.
             // Separate the first play and queue updates in time.
@@ -521,7 +607,7 @@ default
             gClipStart = gClipEnd;
             ++gClip;
             gClipEnd = gClipStart + clipSeconds(gClip);
-            if (DEBUG_BOUNDARIES) llOwnerSay("BOUNDARY " + llList2String(gPlaylist, gClip) + " clock=" + (string)gClipStart + " late=" + (string)(now - gClipStart));
+            if (gTestMode) notify("BOUNDARY " + llList2String(gPlaylist, gClip) + " clock=" + (string)gClipStart + " late=" + (string)(now - gClipStart));
             refreshPreloadWindow();
             updateHover();
         }
@@ -540,7 +626,7 @@ default
         {
             llPlaySound(llList2String(gPlaylist, gClip + 1), gVolume);
             gLastQueued = gClip + 1;
-            if (DEBUG_BOUNDARIES) llOwnerSay("QUEUE " + llList2String(gPlaylist, gLastQueued) + " clock=" + (string)llGetTime() + " remaining=" + (string)(gClipEnd - llGetTime()));
+            if (gTestMode) notify("QUEUE " + llList2String(gPlaylist, gLastQueued) + " clock=" + (string)llGetTime() + " remaining=" + (string)(gClipEnd - llGetTime()));
             return;
         }
         if (gRollingPreload >= 0 && gClipEnd - now > PRELOAD_SLEEP_MARGIN
