@@ -1,15 +1,17 @@
-// SL_Music_Player | Version: v0.4.0
-// Original source: SL_Music_Player_20m_000_10sec.lsl | Imported into Git history
+// SL_Music_Player | Version: v0.5.0-beta.1
+// Original source: SL_Music_Player_Complete.lsl | Imported into Git history
 // Second Life / Mono LSL. Put this script and sounds in the SAME prim.
 // Sound names: title_000, title_001 ... (001 start also accepted for existing collections; optional .wav suffix).
 // Optional notecard: SL_MUSIC_TIMING ; title|normal seconds|last seconds
 // All visitors may operate the shared player. Close closes only the menu.
 // Preload at most three clips including the current clip.
-// Keep a one-sound queue and preload only the next two clips.
+// Direct boundary playback: never issue the next llPlaySound before the current clip duration + guard.
+// Includes precise timing for BOTH the original 20-WAV and the new 52-WAV sets. Do not mix the two sets within one song.
 
 string TIMING_CARD = "SL_MUSIC_TIMING";
 float DEFAULT_SECONDS = 29.5;
-float QUEUE_GUARD = 1.0;
+float NEXT_GUARD = 0.25; // small safety margin to avoid truncation
+float END_GUARD = 0.35;
 float PRELOAD_SLEEP_MARGIN = 3.5;
 integer gTestMode = FALSE;
 float OPERATOR_LIMIT = 20.0;
@@ -23,12 +25,13 @@ list gTitles;
 list gTimingTitles;
 list gNormalSeconds;
 list gLastSeconds;
+list gVerifiedTimingTitles; // protected measured timings for the two supplied sets
 list gPlaylist;
 list gSessions; // stride 4: avatar key, menu (0/1/2), page, expiry time
 
 integer gSelected = 0;
 integer gClip = 0;
-integer gPhase = 0; // 0 stopped, 1 preloading, 2 queue flag settling, 3 playing
+integer gPhase = 0; // 0 stopped, 1 preloading, 2 preparing, 3 playing
 integer gPaused = FALSE;
 integer gAutostart = TRUE;
 integer gWarmIndex = 0;
@@ -38,7 +41,6 @@ float gCacheWait = 3.0;
 float gBeginAt = 0.0;
 float gClipStart = 0.0;
 float gClipEnd = 0.0;
-integer gLastQueued = -1;
 integer gRollingPreload = -1;
 integer gRollingEnd = -1;
 integer gRepeat = 0; // 0 off, 1 same song, 2 all songs
@@ -175,6 +177,53 @@ scanSounds()
     }
 }
 
+// Measured durations from the original WAV files, selected by the exact clip count.
+initKnownTimings()
+{
+    gTimingTitles = ["Beneath_the_Gas_Lamps_Ginza_in_Taisho_Tokyo"];
+    gNormalSeconds = [29.5];
+    gLastSeconds = [26.917641723];
+    gVerifiedTimingTitles = [];
+    // Stride 5: title, old count, old final duration, new count, new final duration
+    list known = [
+        "fuyu_no_seiza", 5, 29.272721088, 15, 7.272721088,
+        "hamachidori", 5, 10.142857143, 13, 8.142857143,
+        "haru_no_umi_full", 1, 22.000000000, 3, 2.000000000,
+        "moon", 2, 14.264693878, 5, 3.764693878,
+        "sakura", 2, 9.110975057, 4, 8.610975057,
+        "skifactory", 3, 3.608684807, 7, 2.608684807,
+        "wind", 2, 14.500000000, 5, 4.000000000
+    ];
+    integer i;
+    for (i = 0; i < llGetListLength(known); i += 5)
+    {
+        string title = llList2String(known, i);
+        if (llListFindList(gTitles, [title]) >= 0)
+        {
+            integer n = llGetListLength(songFiles(title));
+            float seconds = 0.0;
+            float last = 0.0;
+            if (n == llList2Integer(known, i + 1))
+            {
+                seconds = 29.5;
+                last = llList2Float(known, i + 2);
+            }
+            else if (n == llList2Integer(known, i + 3))
+            {
+                seconds = 10.0;
+                last = llList2Float(known, i + 4);
+            }
+            if (seconds > 0.0)
+            {
+                gTimingTitles += [title];
+                gNormalSeconds += [seconds];
+                gLastSeconds += [last];
+                gVerifiedTimingTitles += [title];
+            }
+        }
+    }
+}
+
 float clipSeconds(integer clip)
 {
     string title = llList2String(gTitles, gSelected);
@@ -223,12 +272,11 @@ integer operatorNearby(key avatar)
 
 stopAudio(integer rewind)
 {
-    // Clear the prim's queue flag BEFORE stopping the attached sound.
+    // Queue is intentionally disabled. Explicit controls may stop the current sound.
     llSetSoundQueueing(FALSE);
     llStopSound();
     gPhase = 0;
     gPaused = FALSE;
-    gLastQueued = -1;
     gRollingPreload = -1;
     gRollingEnd = -1;
     if (rewind) { gClip = 0; gOperator = NULL_KEY; }
@@ -407,6 +455,8 @@ loadTimingLine(string text)
         return;
     }
     if (llListFindList(gTitles, [title]) < 0) return;
+    // Prevent an older timing card from overriding verified durations of the supplied sets.
+    if (llListFindList(gVerifiedTimingTitles, [title]) >= 0) return;
     integer idx = llListFindList(gTimingTitles, [title]);
     if (idx < 0)
     {
@@ -431,11 +481,7 @@ default
         llSetTouchText(tr(isJapanese(llGetOwner()), "音楽プレーヤー", "Music Player"));
         llSetClickAction(CLICK_ACTION_TOUCH);
         scanSounds();
-        // Exact fallback timings for the original 29.5-second song and the corrected seven 10-second songs.
-        // An optional SL_MUSIC_TIMING notecard can override these values.
-        gTimingTitles = ["Beneath_the_Gas_Lamps_Ginza_in_Taisho_Tokyo", "fuyu_no_seiza", "hamachidori", "haru_no_umi_full", "moon", "sakura", "skifactory", "wind"];
-        gNormalSeconds = [29.5, 10.0, 10.0, 10.0, 10.0, 10.0, 10.0, 10.0];
-        gLastSeconds = [26.917641723, 7.272721088, 8.142857143, 2.000000000, 3.764693878, 8.610975057, 2.608684807, 4.000000000];
+        initKnownTimings();
         gChannel = -1000000 - (integer)llFrand(1900000000.0);
         gListener = llListen(gChannel, "", NULL_KEY, "");
         llSetTimerEvent(0.25);
@@ -447,7 +493,7 @@ default
         }
         updateHover();
         notify("プレーヤー準備: " + (string)llGetListLength(gTitles)
-            + "曲。全員がタッチ操作できます。最大3区間読み込み＋再生キュー有効。");
+            + "曲。全員がタッチ操作できます。最大3区間先読み。区間終了後に次区間を再生。");
     }
 
     on_rez(integer start_parameter)
@@ -605,7 +651,7 @@ default
             }
             if (now < gWarmUntil) return;
             if (!gAutostart) { gPhase = 0; gOperator = NULL_KEY; updateHover(); return; }
-            llSetSoundQueueing(TRUE);
+            llSetSoundQueueing(FALSE);
             gBeginAt = now + 0.25;
             gPhase = 2;
             return;
@@ -617,26 +663,27 @@ default
             gClipStart = llGetTime();
             gClipEnd = gClipStart + clipSeconds(gClip);
             if (gTestMode) notify("START " + llList2String(gPlaylist, gClip) + " clock=" + (string)gClipStart + " duration=" + (string)clipSeconds(gClip));
-            gLastQueued = gClip;
-            // Queue the second clip through the same delayed path as all others.
-            // Separate the first play and queue updates in time.
+            // The current and next two clips were already preloaded.
             gRollingPreload = -1;
             gRollingEnd = -1;
             updateHover();
             return;
         }
         if (gPhase != 3) return;
-        // Absolute deadlines avoid accumulating the timer's own scheduling drift.
-        if (now >= gClipEnd && gClip + 1 < count)
+        // NEVER send another llPlaySound during an active clip.
+        // Each actual playback request gets its own complete duration.
+        if (now >= gClipEnd + NEXT_GUARD && gClip + 1 < count)
         {
-            gClipStart = gClipEnd;
             ++gClip;
+            llPlaySound(llList2String(gPlaylist, gClip), gVolume);
+            gClipStart = llGetTime();
             gClipEnd = gClipStart + clipSeconds(gClip);
-            if (gTestMode) notify("BOUNDARY " + llList2String(gPlaylist, gClip) + " clock=" + (string)gClipStart + " late=" + (string)(now - gClipStart));
+            if (gTestMode) notify("START " + llList2String(gPlaylist, gClip) + " clock=" + (string)gClipStart + " duration=" + (string)clipSeconds(gClip));
             refreshPreloadWindow();
             updateHover();
+            return;
         }
-        if (gClip == count - 1 && now >= gClipEnd + QUEUE_GUARD)
+        if (gClip == count - 1 && now >= gClipEnd + END_GUARD)
         {
             integer nextSong = gSelected;
             if (gRepeat == 2) ++nextSong;
@@ -650,17 +697,8 @@ default
             updateHover();
             return;
         }
-        // Do not put a third sound into an already full one-slot reserve.
-        // Queue five seconds after each estimated start, including the first clip.
-        if (gClip + 1 < count && gLastQueued < gClip + 1 && now >= gClipStart + 5.0)
-        {
-            llPlaySound(llList2String(gPlaylist, gClip + 1), gVolume);
-            gLastQueued = gClip + 1;
-            if (gTestMode) notify("QUEUE " + llList2String(gPlaylist, gLastQueued) + " clock=" + (string)llGetTime() + " remaining=" + (string)(gClipEnd - llGetTime()));
-            return;
-        }
-        if (gRollingPreload >= 0 && gClipEnd - now > PRELOAD_SLEEP_MARGIN
-            && (gLastQueued >= gClip + 1 || gClipStart + 5.0 - now > PRELOAD_SLEEP_MARGIN))
+        // Only preload new future clips, never play them ahead of the boundary.
+        if (gRollingPreload >= 0 && gClipEnd - now > PRELOAD_SLEEP_MARGIN)
         {
             integer preload = gRollingPreload;
             ++gRollingPreload;
