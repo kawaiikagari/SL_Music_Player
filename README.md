@@ -33,5 +33,10 @@ Gitのmainブランチに履歴を登録しています。v0.1.0〜v0.5.0-beta.1
 ## GitHub Desktop
 
 ZIP全体を展開し、`SL_Music_Player` フォルダーを GitHub Desktop の File > Add Local Repository で追加します。
-`.git` フォルダーが同じ場所に必要です。Historyで6つのコミットを確認できます。
+`.git` フォルダーが同じ場所に必要です。Historyで6つの開発コミットと、その後の管理記録コミットを確認できます。
 外部公開はしていません。
+
+## 継続開発の記録
+
+正式な保存先は `C:\Users\KawaiiKagari\Documents\GitHub\SL_Music_Player` です。日付別フォルダーは作成しません。
+開発履歴の来歴・保存作業・検証状況は [DEVELOPMENT_HISTORY.md](DEVELOPMENT_HISTORY.md)、継続作業時のルールは [AGENTS.md](AGENTS.md) を参照してください。
