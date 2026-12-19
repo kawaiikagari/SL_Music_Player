@@ -1,18 +1,22 @@
-// SL_Music_Player | Version: v0.5.0-beta.1
-// Original source: SL_Music_Player_Complete.lsl | Imported into Git history
+// SL_Music_Player | Version: v0.6.0-beta.1
+// Queued playback engine; retains the original 20-WAV and new 52-WAV timings.
 // Second Life / Mono LSL. Put this script and sounds in the SAME prim.
 // Sound names: title_000, title_001 ... (001 start also accepted for existing collections; optional .wav suffix).
 // Optional notecard: SL_MUSIC_TIMING ; title|normal seconds|last seconds
 // All visitors may operate the shared player. Close closes only the menu.
 // Preload at most three clips including the current clip.
-// Direct boundary playback: never issue the next llPlaySound before the current clip duration + guard.
+// One-slot native sound queue; the Viewer starts the reserved sound when the current sound ends.
+// Timer tracks ESTIMATED boundaries, preloads at most the next two clips and reserves only one.
 // Includes precise timing for BOTH the original 20-WAV and the new 52-WAV sets. Do not mix the two sets within one song.
 
 string TIMING_CARD = "SL_MUSIC_TIMING";
 float DEFAULT_SECONDS = 29.5;
-float NEXT_GUARD = 0.25; // small safety margin to avoid truncation
-float END_GUARD = 0.35;
-float PRELOAD_SLEEP_MARGIN = 3.5;
+float QUEUE_LEAD = 4.0; // reserve the next clip before the estimated end
+float QUEUE_MIN_PLAY = 1.0; // let the current request start before queueing
+float QUEUE_FLAG_WAIT = 0.75; // queuing is a prim property and is not instantaneous
+float FINISH_GRACE = 1.0; // status only: never forcibly stop the naturally ending final clip
+float PRELOAD_SLEEP_MARGIN = 2.0;
+string VERSION = "v0.6.0-beta.1";
 integer gTestMode = FALSE;
 float OPERATOR_LIMIT = 20.0;
 key gOperator = NULL_KEY;
@@ -41,8 +45,8 @@ float gCacheWait = 3.0;
 float gBeginAt = 0.0;
 float gClipStart = 0.0;
 float gClipEnd = 0.0;
-integer gRollingPreload = -1;
-integer gRollingEnd = -1;
+integer gQueuedClip = -1; // only one reserve; -1 means none scheduled
+integer gPreloadedThrough = -1; // highest index requested from the current window
 integer gRepeat = 0; // 0 off, 1 same song, 2 all songs
 float gVolume = 1.0;
 float gRadius = 20.0;
@@ -270,21 +274,28 @@ integer operatorNearby(key avatar)
     return llVecDist(llGetPos(), llList2Vector(details, 0)) < OPERATOR_LIMIT;
 }
 
-stopAudio(integer rewind)
+clearPlaybackState(integer rewind)
 {
-    // Queue is intentionally disabled. Explicit controls may stop the current sound.
-    llSetSoundQueueing(FALSE);
-    llStopSound();
     gPhase = 0;
     gPaused = FALSE;
-    gRollingPreload = -1;
-    gRollingEnd = -1;
+    gQueuedClip = -1;
+    gPreloadedThrough = -1;
     if (rewind) { gClip = 0; gOperator = NULL_KEY; }
 }
 
-prepareSong(integer index, integer firstClip, integer autoplay)
+stopAudio(integer rewind)
 {
-    stopAudio(FALSE);
+    // Explicit stop or a manual track change must cancel both current and queued sound.
+    llSetSoundQueueing(FALSE);
+    llStopSound();
+    llSleep(0.2);
+    llStopSound();
+    clearPlaybackState(rewind);
+}
+
+prepareSongState(integer index, integer firstClip, integer autoplay)
+{
+    clearPlaybackState(FALSE);
     integer count = llGetListLength(gTitles);
     if (count == 0 || gLoading) { updateHover(); return; }
     if (index < 0) index = count - 1;
@@ -296,6 +307,7 @@ prepareSong(integer index, integer firstClip, integer autoplay)
     gClip = firstClip;
     gAutostart = autoplay;
     gWarmIndex = gClip;
+    gPreloadedThrough = gClip - 1;
     gWarmEnd = gClip + PRELOAD_AHEAD + 1;
     if (gWarmEnd > llGetListLength(gPlaylist)) gWarmEnd = llGetListLength(gPlaylist);
     gWarmUntil = 0.0;
@@ -303,13 +315,37 @@ prepareSong(integer index, integer firstClip, integer autoplay)
     updateHover();
 }
 
-refreshPreloadWindow()
+prepareSong(integer index, integer firstClip, integer autoplay)
 {
-    integer count = llGetListLength(gPlaylist);
-    gRollingPreload = gClip + PRELOAD_AHEAD;
-    gRollingEnd = gClip + PRELOAD_AHEAD;
-    if (gRollingEnd >= count) gRollingEnd = count - 1;
-    if (gRollingPreload > gRollingEnd) gRollingPreload = -1;
+    stopAudio(FALSE);
+    prepareSongState(index, firstClip, autoplay);
+}
+
+// Only one call for each reservation. The timer never replays a queued clip at its boundary.
+reserveNext(integer next, float now)
+{
+    if (gQueuedClip != -1) return;
+    if (next != gClip + 1 || next >= llGetListLength(gPlaylist)) return;
+    llPlaySound(llList2String(gPlaylist, next), gVolume);
+    gQueuedClip = next;
+    if (gTestMode)
+        notify("QUEUE " + llList2String(gPlaylist, next)
+            + " remaining=" + (string)(gClipEnd - now)
+            + " dilation=" + (string)llGetRegionTimeDilation());
+}
+
+// Preload one future asset, never more than current + next two.
+preloadFuture(integer count)
+{
+    integer target = gClip + PRELOAD_AHEAD;
+    if (target >= count) target = count - 1;
+    integer next = gPreloadedThrough + 1;
+    if (next <= gClip) next = gClip + 1;
+    if (next <= target)
+    {
+        llPreloadSound(llList2String(gPlaylist, next));
+        gPreloadedThrough = next;
+    }
 }
 
 integer sessionIndex(key avatar)
@@ -392,7 +428,13 @@ showMenu(key avatar, integer menu, integer page)
     integer count = llGetListLength(gTitles);
     string title = tr(jp, "音声なし", "No sounds");
     if (count > 0) title = llList2String(gTitles, gSelected);
-    string text = "♪ " + shortText(title, 84) + "\n" + stateText(jp);
+    // llDialog cannot update an already displayed panel. Keep live state in hover text.
+    string text = tr(jp, "音楽プレーヤー", "Music Player") + " " + VERSION;
+    if (gHover)
+        text += tr(jp, "\n現在の曲・再生状態はホバーテキストに表示します。", "\nLive song and playback status are shown in hover text.");
+    else
+        text += tr(jp, "\n表示時点：", "\nSnapshot: ") + shortText(title, 84)
+            + "\n" + stateText(jp);
     list buttons;
     if (menu == 1)
     {
@@ -420,8 +462,10 @@ showMenu(key avatar, integer menu, integer page)
     else
     {
         menu = 0;
-        text += tr(jp, "\n音量 ", "\nVolume ") + (string)llRound(gVolume * 100.0) + tr(jp, "% / リピート ", "% / Repeat ") + repeatText(jp)
-            + tr(jp, "\n現在区間を含め最大3区間を読み込みます。\n閉じる：メニューのみ閉じます。", "\nPreload up to 3 clips including current.\nClose dismisses menu only.");
+        if (!gHover)
+            text += tr(jp, "\n音量 ", "\nVolume ") + (string)llRound(gVolume * 100.0)
+                + tr(jp, "% / リピート ", "% / Repeat ") + repeatText(jp);
+        text += tr(jp, "\n閉じる：メニューのみ閉じます。", "\nClose dismisses menu only.");
         buttons = ["再生", "一時停止", "停止", "前の曲", "次の曲", "曲一覧",
             "音量−", "音量＋", "リピート", "設定", "先読み", "閉じる"];
     }
@@ -493,7 +537,7 @@ default
         }
         updateHover();
         notify("プレーヤー準備: " + (string)llGetListLength(gTitles)
-            + "曲。全員がタッチ操作できます。最大3区間先読み。区間終了後に次区間を再生。");
+            + "曲。全員がタッチ操作できます。最大3区間先読み・ネイティブ再生キュー: " + VERSION);
     }
 
     on_rez(integer start_parameter)
@@ -645,14 +689,16 @@ default
             {
                 llPreloadSound(llList2String(gPlaylist, gWarmIndex));
                 ++gWarmIndex;
+                gPreloadedThrough = gWarmIndex - 1;
                 if (gWarmIndex == gWarmEnd) gWarmUntil = llGetTime() + gCacheWait;
                 updateHover();
                 return;
             }
             if (now < gWarmUntil) return;
             if (!gAutostart) { gPhase = 0; gOperator = NULL_KEY; updateHover(); return; }
-            llSetSoundQueueing(FALSE);
-            gBeginAt = now + 0.25;
+            // Enable queue BEFORE the first playback request and let the flag settle.
+            llSetSoundQueueing(TRUE);
+            gBeginAt = llGetTime() + QUEUE_FLAG_WAIT;
             gPhase = 2;
             return;
         }
@@ -663,47 +709,80 @@ default
             gClipStart = llGetTime();
             gClipEnd = gClipStart + clipSeconds(gClip);
             if (gTestMode) notify("START " + llList2String(gPlaylist, gClip) + " clock=" + (string)gClipStart + " duration=" + (string)clipSeconds(gClip));
-            // The current and next two clips were already preloaded.
-            gRollingPreload = -1;
-            gRollingEnd = -1;
+            // The current and next two clips have been requested by the warmup.
+            gQueuedClip = -1;
             updateHover();
             return;
         }
         if (gPhase != 3) return;
-        // NEVER send another llPlaySound during an active clip.
-        // Each actual playback request gets its own complete duration.
-        if (now >= gClipEnd + NEXT_GUARD && gClip + 1 < count)
+        // These deadlines are estimates for bookkeeping. The audible boundary is
+        // handled by the Viewer sound queue, NOT by a second playback call.
+        if (now >= gClipEnd && gClip + 1 < count)
         {
+            integer next = gClip + 1;
+            float boundary = gClipEnd;
+            if (gQueuedClip != next)
+            {
+                // Timer/region lag missed the reservation window. Make ONE late request.
+                // If prior sound is still active the enabled queue preserves its tail.
+                if (gQueuedClip == -1)
+                {
+                    reserveNext(next, now);
+                    boundary = llGetTime();
+                    notify("LATE_QUEUE " + llList2String(gPlaylist, next)
+                        + " late=" + (string)(boundary - gClipEnd));
+                }
+            }
             ++gClip;
-            llPlaySound(llList2String(gPlaylist, gClip), gVolume);
-            gClipStart = llGetTime();
-            gClipEnd = gClipStart + clipSeconds(gClip);
-            if (gTestMode) notify("START " + llList2String(gPlaylist, gClip) + " clock=" + (string)gClipStart + " duration=" + (string)clipSeconds(gClip));
-            refreshPreloadWindow();
+            gClipStart = boundary;
+            gClipEnd = boundary + clipSeconds(gClip);
+            gQueuedClip = -1;
+            if (gTestMode)
+                notify("BOUNDARY_EST " + llList2String(gPlaylist, gClip)
+                    + " elapsed=" + (string)now
+                    + " scheduled=" + (string)boundary
+                    + " duration=" + (string)clipSeconds(gClip));
             updateHover();
             return;
         }
-        if (gClip == count - 1 && now >= gClipEnd + END_GUARD)
+        if (gClip == count - 1 && now >= gClipEnd + FINISH_GRACE)
         {
             integer nextSong = gSelected;
             if (gRepeat == 2) ++nextSong;
             key previousOperator = gOperator;
-            stopAudio(TRUE);
+            // Let the final sound expire naturally; no llStopSound at a guessed finish.
+            notify("DONE_EST " + llList2String(gPlaylist, gClip));
+            clearPlaybackState(TRUE);
             if (gRepeat != 0 && operatorNearby(previousOperator))
             {
                 gOperator = previousOperator;
-                prepareSong(nextSong, 0, TRUE);
+                // Preload the next song without cutting any residual last clip.
+                prepareSongState(nextSong, 0, TRUE);
             }
             updateHover();
             return;
         }
-        // Only preload new future clips, never play them ahead of the boundary.
-        if (gRollingPreload >= 0 && gClipEnd - now > PRELOAD_SLEEP_MARGIN)
+        // Ensure the immediate successor has at least been requested from the viewer.
+        if (gClip + 1 < count && gPreloadedThrough < gClip + 1
+            && gClipEnd - now > 1.0)
         {
-            integer preload = gRollingPreload;
-            ++gRollingPreload;
-            if (gRollingPreload > gRollingEnd) gRollingPreload = -1;
-            llPreloadSound(llList2String(gPlaylist, preload));
+            preloadFuture(count);
+            return;
+        }
+        // The queue is one deep. Reserve only the next clip, once, in advance.
+        if (gClip + 1 < count && gQueuedClip == -1
+            && now >= gClipStart + QUEUE_MIN_PLAY
+            && gClipEnd - now <= QUEUE_LEAD)
+        {
+            reserveNext(gClip + 1, now);
+            return;
+        }
+        // Rolling preload stays outside the critical reservation window where possible.
+        if (gPreloadedThrough < count - 1 && gPreloadedThrough < gClip + PRELOAD_AHEAD
+            && gClipEnd - now > PRELOAD_SLEEP_MARGIN
+            && (gQueuedClip != -1 || gClipEnd - now > QUEUE_LEAD + 1.25))
+        {
+            preloadFuture(count);
         }
     }
 }
