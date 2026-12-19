@@ -1,5 +1,5 @@
-// SL_Music_Player | Version: v0.2.0
-// Original source: SL_Music_Player_TestMode_JP_EN.txt | Imported into Git history
+// SL_Music_Player | Version: v0.3.0
+// Original source: SL_Music_Player_20m.txt | Imported into Git history
 // Second Life / Mono LSL. Put this script and sounds in the SAME prim.
 // Sound names: title_001, title_002 ... (optional .wav suffix).
 // Optional notecard: SL_MUSIC_TIMING ; title|normal seconds|last seconds
@@ -12,6 +12,8 @@ float DEFAULT_SECONDS = 29.5;
 float QUEUE_GUARD = 1.0;
 float PRELOAD_SLEEP_MARGIN = 3.5;
 integer gTestMode = FALSE;
+float OPERATOR_LIMIT = 20.0;
+key gOperator = NULL_KEY;
 integer PRELOAD_AHEAD = 2;
 integer MAX_SOUNDS = 120;
 integer MAX_TRACKS = 20;
@@ -209,6 +211,15 @@ updateHover()
         + repeatText(jp) + tr(jp, "\nタッチで操作（誰でも利用可）", "\nTouch to operate (everyone)"), <0.9, 0.85, 0.65>, 1.0);
 }
 
+integer operatorNearby(key avatar)
+{
+    if (avatar == NULL_KEY) return FALSE;
+    list details = llGetObjectDetails(avatar, [OBJECT_POS]);
+    if (llGetListLength(details) != 1) return FALSE;
+    if (llGetAgentSize(avatar) == ZERO_VECTOR) return FALSE;
+    return llVecDist(llGetPos(), llList2Vector(details, 0)) < OPERATOR_LIMIT;
+}
+
 stopAudio(integer rewind)
 {
     // Clear the prim's queue flag BEFORE stopping the attached sound.
@@ -219,7 +230,7 @@ stopAudio(integer rewind)
     gLastQueued = -1;
     gRollingPreload = -1;
     gRollingEnd = -1;
-    if (rewind) gClip = 0;
+    if (rewind) { gClip = 0; gOperator = NULL_KEY; }
 }
 
 prepareSong(integer index, integer firstClip, integer autoplay)
@@ -485,6 +496,7 @@ default
         integer menu = llList2Integer(gSessions, session + 1);
         integer page = llList2Integer(gSessions, session + 2);
         message = buttonJapanese(message);
+        if (!operatorNearby(id)) return;
         if (message == "閉じる")
         {
             gSessions = llDeleteSubList(gSessions, session, session + 3);
@@ -505,7 +517,11 @@ default
             else if (llListFindList(["1", "2", "3", "4"], [message]) >= 0)
             {
                 integer song = page * 4 + (integer)message - 1;
-                if (song < llGetListLength(gTitles) && !gLoading) prepareSong(song, 0, TRUE);
+                if (song < llGetListLength(gTitles) && !gLoading)
+                {
+                    gOperator = id;
+                    prepareSong(song, 0, TRUE);
+                }
                 showMenu(id, 0, 0);
                 return;
             }
@@ -534,21 +550,21 @@ default
         if (message == "設定") { showMenu(id, 2, 0); return; }
         if (message == "再生")
         {
-            if (gPhase == 0) prepareSong(gSelected, gClip, TRUE);
-            else if (gPhase == 1) gAutostart = TRUE;
+            if (gPhase == 0) { gOperator = id; prepareSong(gSelected, gClip, TRUE); }
+            else if (gPhase == 1) { gOperator = id; gAutostart = TRUE; }
         }
         else if (message == "一時停止")
         {
             if (gPhase > 0) { stopAudio(FALSE); gPaused = TRUE; }
         }
-        else if (message == "前の曲") prepareSong(gSelected - 1, 0, TRUE);
-        else if (message == "次の曲") prepareSong(gSelected + 1, 0, TRUE);
+        else if (message == "前の曲") { gOperator = id; prepareSong(gSelected - 1, 0, TRUE); }
+        else if (message == "次の曲") { gOperator = id; prepareSong(gSelected + 1, 0, TRUE); }
         else if (message == "音量−") gVolume -= 0.1;
         else if (message == "音量＋") gVolume += 0.1;
         else if (message == "リピート") gRepeat = (gRepeat + 1) % 3;
         else if (message == "先読み")
         {
-            if (gPhase == 0) prepareSong(gSelected, 0, FALSE);
+            if (gPhase == 0) { gOperator = id; prepareSong(gSelected, 0, FALSE); }
         }
         if (gVolume < 0.0) gVolume = 0.0;
         if (gVolume > 1.0) gVolume = 1.0;
@@ -559,6 +575,13 @@ default
 
     timer()
     {
+        if ((gPhase != 0 || gPaused) && !operatorNearby(gOperator))
+        {
+            stopAudio(TRUE);
+            notify("STOP: operator left the 20m range or region.");
+            updateHover();
+            return;
+        }
         float now = llGetTime();
         integer i;
         for (i = llGetListLength(gSessions) - 4; i >= 0; i -= 4)
@@ -579,7 +602,7 @@ default
                 return;
             }
             if (now < gWarmUntil) return;
-            if (!gAutostart) { gPhase = 0; updateHover(); return; }
+            if (!gAutostart) { gPhase = 0; gOperator = NULL_KEY; updateHover(); return; }
             llSetSoundQueueing(TRUE);
             gBeginAt = now + 0.25;
             gPhase = 2;
@@ -615,8 +638,13 @@ default
         {
             integer nextSong = gSelected;
             if (gRepeat == 2) ++nextSong;
+            key previousOperator = gOperator;
             stopAudio(TRUE);
-            if (gRepeat != 0) prepareSong(nextSong, 0, TRUE);
+            if (gRepeat != 0 && operatorNearby(previousOperator))
+            {
+                gOperator = previousOperator;
+                prepareSong(nextSong, 0, TRUE);
+            }
             updateHover();
             return;
         }
