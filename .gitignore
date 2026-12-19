@@ -1,0 +1,7 @@
+# Media and generated archives are managed separately.
+*.wav
+*.mp3
+*.ogg
+*.zip
+Thumbs.db
+.DS_Store
