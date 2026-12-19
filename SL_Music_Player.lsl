@@ -1,7 +1,7 @@
-// SL_Music_Player | Version: v0.3.0
-// Original source: SL_Music_Player_20m.txt | Imported into Git history
+// SL_Music_Player | Version: v0.4.0
+// Original source: SL_Music_Player_20m_000_10sec.lsl | Imported into Git history
 // Second Life / Mono LSL. Put this script and sounds in the SAME prim.
-// Sound names: title_001, title_002 ... (optional .wav suffix).
+// Sound names: title_000, title_001 ... (001 start also accepted for existing collections; optional .wav suffix).
 // Optional notecard: SL_MUSIC_TIMING ; title|normal seconds|last seconds
 // All visitors may operate the shared player. Close closes only the menu.
 // Preload at most three clips including the current clip.
@@ -42,7 +42,7 @@ integer gLastQueued = -1;
 integer gRollingPreload = -1;
 integer gRollingEnd = -1;
 integer gRepeat = 0; // 0 off, 1 same song, 2 all songs
-float gVolume = 0.8;
+float gVolume = 1.0;
 float gRadius = 20.0;
 integer gHover = TRUE;
 integer gChannel;
@@ -99,13 +99,13 @@ integer partNumber(string item)
 {
     string stem = withoutExtension(item);
     integer n = llStringLength(stem);
-    if (n < 5 || llGetSubString(stem, -4, -4) != "_") return 0;
+    if (n < 5 || llGetSubString(stem, -4, -4) != "_") return -1;
     string digits = llGetSubString(stem, -3, -1);
     integer i;
     for (i = 0; i < 3; ++i)
     {
         if (llSubStringIndex("0123456789", llGetSubString(digits, i, i)) < 0)
-            return 0;
+            return -1;
     }
     return (integer)digits;
 }
@@ -138,7 +138,7 @@ scanSounds()
     for (i = 0; i < count; ++i)
     {
         string item = llGetInventoryName(INVENTORY_SOUND, i);
-        if (partNumber(item) > 0)
+        if (partNumber(item) >= 0)
         {
             string title = songTitle(item);
             if (llGetListLength(gSounds) < MAX_SOUNDS)
@@ -163,14 +163,15 @@ scanSounds()
         string title = llList2String(candidates, i);
         list files = songFiles(title);
         integer j;
-        integer valid = TRUE;
         integer size = llGetListLength(files);
+        integer first = partNumber(llList2String(files, 0));
+        integer valid = (first == 0 || first == 1);
         for (j = 0; j < size; ++j)
         {
-            if (partNumber(llList2String(files, j)) != j + 1) valid = FALSE;
+            if (partNumber(llList2String(files, j)) != j + first) valid = FALSE;
         }
         if (valid) gTitles += [title];
-        else notify("連番の欠番・重複のため除外: " + title + "（001開始の連番にしてください）");
+        else notify("連番の欠番・重複のため除外: " + title + "（000または001開始の連番にしてください）");
     }
 }
 
@@ -430,10 +431,11 @@ default
         llSetTouchText(tr(isJapanese(llGetOwner()), "音楽プレーヤー", "Music Player"));
         llSetClickAction(CLICK_ACTION_TOUCH);
         scanSounds();
-        // Exact fallback for this delivered song, even without the notecard.
-        gTimingTitles = ["Beneath_the_Gas_Lamps_Ginza_in_Taisho_Tokyo"];
-        gNormalSeconds = [29.5];
-        gLastSeconds = [26.917641723];
+        // Exact fallback timings for the original 29.5-second song and the corrected seven 10-second songs.
+        // An optional SL_MUSIC_TIMING notecard can override these values.
+        gTimingTitles = ["Beneath_the_Gas_Lamps_Ginza_in_Taisho_Tokyo", "fuyu_no_seiza", "hamachidori", "haru_no_umi_full", "moon", "sakura", "skifactory", "wind"];
+        gNormalSeconds = [29.5, 10.0, 10.0, 10.0, 10.0, 10.0, 10.0, 10.0];
+        gLastSeconds = [26.917641723, 7.272721088, 8.142857143, 2.000000000, 3.764693878, 8.610975057, 2.608684807, 4.000000000];
         gChannel = -1000000 - (integer)llFrand(1900000000.0);
         gListener = llListen(gChannel, "", NULL_KEY, "");
         llSetTimerEvent(0.25);
