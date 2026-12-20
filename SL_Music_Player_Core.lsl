@@ -1,4 +1,4 @@
-// SL_Music_Player_Core | Version: v0.9-unified-core-r4
+// SL_Music_Player_Core | Version: v0.9-unified-core-r4-audiofix
 // Put together with sounds in the root prim.
 
 float gSeconds = 29.5;
@@ -39,7 +39,7 @@ integer gPreloadedThrough = -1;
 integer gRepeat = 0;
 integer gRandom = 0;
 float gVolume = 1.0;
-float gRadius = 20.0;
+float gRadius = 25.0;      // 20m+ target baseline
 integer gHover = TRUE;
 integer gReady = FALSE;
 integer gScanAt = 0;
@@ -155,6 +155,11 @@ loadCfg()
             gHover = (integer)llList2String(p, 5);
         }
     }
+    if (gVolume < 0.5) gVolume = 1.0;
+    if (gVolume > 1.0) gVolume = 1.0;
+    if (gRadius < 20.0) gRadius = 25.0;
+    if (gRadius > 100.0) gRadius = 100.0;
+
     string sec = llLinksetDataRead(SECONDS_KEY);
     if (sec != "")
     {
@@ -177,7 +182,7 @@ pushStatus(integer force)
     if (!force && sig == gLastSig) return;
     gLastSig = sig;
     if (gHover)
-        llSetText(title + "\nP" + (string)gPhase + " C" + (string)(gClip + 1) + " List:" + (string)llStringLength(gSetList), <0.9, 0.85, 0.65>, 1.0);
+        llSetText(title + "\nP" + (string)gPhase + " C" + (string)(gClip + 1) + " V" + (string)llRound(gVolume * 100.0) + "% R" + (string)llRound(gRadius) + "m", <0.9, 0.85, 0.65>, 1.0);
     else
         llSetText("", ZERO_VECTOR, 0.0);
     llMessageLinked(LINK_THIS, LINK_STATUS, (string)gReady + "|" + (string)trackCount() + "|" + (string)gRandom + "|" + (string)gRepeat + "|" + (string)llRound(gVolume * 100.0) + "|" + gSetList + "|" + (string)llRound(gCacheWait) + "|" + (string)gSeconds + "|" + title, NULL_KEY);
@@ -367,7 +372,7 @@ default
         llSetSoundRadius(gRadius);
         beginScan();
         pushStatus(TRUE);
-        llOwnerSay("core free=" + (string)llGetFreeMemory());
+        llOwnerSay("core free=" + (string)llGetFreeMemory() + " vol=" + (string)llRound(gVolume * 100.0) + "% rad=" + (string)llRound(gRadius) + "m");
         llSetTimerEvent(0.25);
     }
 
@@ -460,11 +465,11 @@ default
             }
             return;
         }
-        if (str == "VOL-") { gVolume -= 0.1; if (gVolume < 0.0) gVolume = 0.0; if (gPhase == 3) llAdjustSoundVolume(gVolume); saveCfg(); pushStatus(TRUE); return; }
+        if (str == "VOL-") { gVolume -= 0.1; if (gVolume < 0.1) gVolume = 0.1; if (gPhase == 3) llAdjustSoundVolume(gVolume); saveCfg(); pushStatus(TRUE); return; }
         if (str == "VOL+") { gVolume += 0.1; if (gVolume > 1.0) gVolume = 1.0; if (gPhase == 3) llAdjustSoundVolume(gVolume); saveCfg(); pushStatus(TRUE); return; }
         if (str == "RAND") { gRandom = !gRandom; saveCfg(); pushStatus(TRUE); return; }
-        if (str == "REP") { gRepeat = (gRepeat + 1) % 3; saveCfg(); pushStatus(TRUE); return; }
-        if (str == "RAD-") { gRadius -= 5.0; if (gRadius < 5.0) gRadius = 5.0; llSetSoundRadius(gRadius); saveCfg(); pushStatus(TRUE); return; }
+        if (str == "REP") { gRep = (gRep + 1) % 3; saveCfg(); pushStatus(TRUE); return; }
+        if (str == "RAD-") { gRadius -= 5.0; if (gRadius < 20.0) gRadius = 20.0; llSetSoundRadius(gRadius); saveCfg(); pushStatus(TRUE); return; }
         if (str == "RAD+") { gRadius += 5.0; if (gRadius > 100.0) gRadius = 100.0; llSetSoundRadius(gRadius); saveCfg(); pushStatus(TRUE); return; }
         if (str == "WAIT-") { gCacheWait -= 1.0; if (gCacheWait < 1.0) gCacheWait = 1.0; saveCfg(); pushStatus(TRUE); return; }
         if (str == "WAIT+") { gCacheWait += 1.0; if (gCacheWait > 20.0) gCacheWait = 20.0; saveCfg(); pushStatus(TRUE); return; }
