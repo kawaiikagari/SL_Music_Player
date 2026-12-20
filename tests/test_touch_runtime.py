@@ -5,6 +5,7 @@ This does not verify in-world compilation, script memory, or Viewer input.
 """
 import argparse
 import asyncio
+import json
 from pathlib import Path
 import subprocess
 import sys
@@ -43,8 +44,16 @@ class World:
         self.dialogs = []
         self.messages = []
         self.writes = []
+        self.data = {}
+        self.fail = False
+        self.inventory_reads = 0
+        self.shuffles = 0
+        self.played = []
+        self.preloaded = []
         self.nearby = True
         self.now = 0.0
+        self.free_memory = 32000
+        self.memory_limit = None
         b = self.script.builtin_funcs
         for name in ['llSetSoundQueueing', 'llStopSound', 'llSetSoundRadius',
                      'llSetTouchText', 'llSetTimerEvent', 'llSetText', 'llSleep',
@@ -55,10 +64,19 @@ class World:
         b['llGetOwner'] = lambda: OWNER
         b['llGetAgentLanguage'] = lambda avatar: self.language
         b['llGetInventoryNumber'] = lambda kind: len(self.sounds)
-        b['llGetInventoryName'] = lambda kind, index: self.sounds[index]
-        b['llLinksetDataRead'] = lambda key: ''
-        b['llLinksetDataWrite'] = lambda key, value: self.writes.append((key, value)) or 0
-        b['llGetFreeMemory'] = lambda: 32000
+        b['llGetInventoryName'] = self.inventory_name
+        b['llLinksetDataRead'] = lambda key: self.data.get(key, '')
+        b['llLinksetDataWrite'] = self.write_data
+        b['llJsonSetValue'] = self.json_set
+        # The bundled lsljson walker fails for nested object records in arrays.
+        # Mock JSON reads explicitly as well; this is not Simulator JSON validation.
+        b['llJsonGetValue'] = self.json_get
+        b['llJsonValueType'] = self.json_type
+        b['llListRandomize'] = self.shuffle
+        b['llPlaySound'] = lambda sound, volume: self.played.append(sound)
+        b['llPreloadSound'] = self.preloaded.append
+        b['llGetFreeMemory'] = lambda: self.free_memory
+        b['llSetMemoryLimit'] = lambda size: setattr(self, 'memory_limit', size) or 1
         b['llGetTime'] = lambda: self.now
         b['llFrand'] = lambda limit: limit * 0.5
         b['llListen'] = lambda *a: 1
@@ -68,6 +86,84 @@ class World:
         b['llGetObjectDetails'] = lambda *a: [lummao.Vector((1.0 if self.nearby else 30.0, 0., 0.))]
         b['llGetAgentSize'] = lambda *a: lummao.Vector((1., 1., 2.))
         b['llGetPos'] = lambda: lummao.Vector((0., 0., 0.))
+
+    def inventory_name(self, kind, index):
+        self.inventory_reads += 1
+        return self.sounds[index]
+
+    def write_data(self, key, value):
+        if self.fail:
+            return 1
+        self.data[key] = value
+        self.writes.append((key, value))
+        return 0
+
+    def shuffle(self, values, stride):
+        assert stride == 1
+        self.shuffles += 1
+        return list(reversed(values))
+
+    @staticmethod
+    def json_node(doc, keys):
+        node = json.loads(doc)
+        for key in keys:
+            node = node[key]
+        return node
+
+    @classmethod
+    def json_get(cls, doc, keys):
+        from lummao.vendor.lslopt import lsljson as j
+        try:
+            node = cls.json_node(doc, keys)
+        except (ValueError, KeyError, IndexError, TypeError):
+            return j.JSON_INVALID
+        if isinstance(node, str):
+            return node
+        if node is True:
+            return j.JSON_TRUE
+        if node is False:
+            return j.JSON_FALSE
+        if node is None:
+            return j.JSON_NULL
+        return json.dumps(node, ensure_ascii=False, separators=(',', ':'))
+
+    @classmethod
+    def json_type(cls, doc, keys):
+        from lummao.vendor.lslopt import lsljson as j
+        try:
+            node = cls.json_node(doc, keys)
+        except (ValueError, KeyError, IndexError, TypeError):
+            return j.JSON_INVALID
+        if isinstance(node, dict):
+            return j.JSON_OBJECT
+        if isinstance(node, list):
+            return j.JSON_ARRAY
+        if isinstance(node, str):
+            return j.JSON_STRING
+        if node is True:
+            return j.JSON_TRUE
+        if node is False:
+            return j.JSON_FALSE
+        if node is None:
+            return j.JSON_NULL
+        return j.JSON_NUMBER
+
+    @staticmethod
+    def json_set(doc, keys, value):
+        from lummao.vendor.lslopt import lsljson
+        assert len(keys) == 1
+        if value == lsljson.JSON_TRUE:
+            decoded = True
+        elif value == lsljson.JSON_FALSE:
+            decoded = False
+        else:
+            try:
+                decoded = json.loads(value)
+            except (ValueError, TypeError):
+                decoded = value
+        obj = json.loads(doc)
+        obj[keys[0]] = decoded
+        return json.dumps(obj, ensure_ascii=False, separators=(',', ':'))
 
     def set_params(self, link, params):
         assert link == 1 and params == [43, 0], (link, params)
@@ -114,7 +210,8 @@ async def tests():
                 assert len(w.dialogs) == 1 and w.dialogs[-1][0] == avatar
                 await w.press(avatar, 'Settings' if language == 'en' else '設定')
                 assert len(w.dialogs) == 2
-                assert 'Clip Seconds' in w.dialogs[-1][2] if avatar == OWNER and language == 'en' else True
+                owner_button = 'Clip Seconds' if language == 'en' else '秒数設定'
+                assert (owner_button in w.dialogs[-1][2]) == (avatar == OWNER)
                 assert not w.writes, 'Startup/click/menu navigation must not create a setlist'
                 w.nearby = False
                 await w.press(avatar, 'Toggle Text' if language == 'en' else '表示切替')
@@ -140,4 +237,5 @@ async def tests():
     print(f'{cases} compiled-LSL touch checks passed (mocked routing/services; no in-world validation).')
 
 
-asyncio.run(tests())
+if __name__ == '__main__':
+    asyncio.run(tests())
