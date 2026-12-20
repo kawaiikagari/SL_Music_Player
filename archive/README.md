@@ -10,3 +10,5 @@
 - [beta.10](SL_Music_Player_v0.8.0-beta.10.lsl) はRez・リセット直後に衝突が報告された原本です。
 
 旧版の内容は保存時のままです。現行版は上位フォルダーの [SL_Music_Player_v0.8.0-beta.11.lsl](../SL_Music_Player_v0.8.0-beta.11.lsl) です。
+
+`SL_Music_Player_Core_before_beta13.lsl` と `SL_Music_Player_UI_before_beta13.lsl` は、今回の修正直前の指定ファイルです。
