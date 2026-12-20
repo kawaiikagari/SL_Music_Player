@@ -1,0 +1,174 @@
+以下のコードだと今回のような３ｍで聞こえないはない
+
+// PONPON ミュージックボックス（24分割版）
+// 音ファイル: music_000 ... music_023 (object contents)
+// アニメ名: "*PonPonPon  -b-" (object contents)
+// 再生タイマー: 9.8 秒（分割も 9.8 秒で作成してある前提）
+
+list SOUND_LIST = [
+    "music_000","music_001","music_002","music_003","music_004",
+    "music_005","music_006","music_007","music_008","music_009",
+    "music_010","music_011","music_012","music_013","music_014",
+    "music_015","music_016","music_017","music_018","music_019",
+    "music_020","music_021","music_022","music_023"
+];
+
+string ANIM = "*PonPonPon  -b-";
+list dancers = [];      // 現在踊っているアバターのキー
+integer music_playing = FALSE;
+integer music_index = 0;
+float PLAY_INTERVAL = 9.8; // 再生間隔（分割時と同じ値にすること）
+
+// 再生を開始する（内部でタイマーを回す）
+startMusic()
+{
+    if (music_playing) return;
+    music_playing = TRUE;
+    music_index = 0;
+    // 先に最初の音を流してからタイマーで次を回す
+    llTriggerSound(llList2String(SOUND_LIST, music_index), 1.0);
+    llSetTimerEvent(PLAY_INTERVAL);
+    llOwnerSay("♪ music started ♪");
+}
+
+// 再生を止め、状態を初期化する
+stopMusic()
+{
+    if (!music_playing) return;
+    music_playing = FALSE;
+    music_index = 0;
+    llSetTimerEvent(0.0);
+    llStopSound(); // 現在の音を停止
+    llOwnerSay("♪ music stopped ♪");
+}
+
+// dancer リストに agent を追加（重複チェックあり）
+addDancer(key agent)
+{
+    if (llListFindList(dancers, [agent]) == -1)
+    {
+        dancers += [agent];
+    }
+}
+
+// dancer を削除
+removeDancer(key agent)
+{
+    integer pos = llListFindList(dancers, [agent]);
+    if (pos != -1)
+    {
+        dancers = llDeleteSubList(dancers, pos, pos);
+    }
+}
+
+default
+{
+    state_entry()
+    {
+        llSetSoundQueueing(TRUE); // queueing を有効に（念のため）
+        llOwnerSay("PONPON MusicBox ready. Touch to join!");
+    }
+
+    touch_start(integer total_number)
+    {
+        key toucher = llDetectedKey(0);
+
+        // もし既に踊っていたら、その人だけ停止（自由退出）
+        if (llListFindList(dancers, [toucher]) != -1)
+        {
+            llStopAnimation(ANIM);
+            removeDancer(toucher);
+            llRegionSayTo(toucher, 0, "🛑 You stopped dancing.");
+            // ダンサーが0人になったら音楽停止
+            if (llGetListLength(dancers) == 0)
+            {
+                stopMusic();
+            }
+            return;
+        }
+
+        // 新規参加：アニメの権限を個別リクエスト
+        llRequestPermissions(toucher, PERMISSION_TRIGGER_ANIMATION);
+        // 再生は run_time_permissions でアニメ許可がおりてから決める
+    }
+
+    // 権限の結果が返ってくる
+    run_time_permissions(integer perm)
+    {
+        if (perm & PERMISSION_TRIGGER_ANIMATION)
+        {
+            key agent = llGetPermissionsKey();
+            // 参加登録 + アニメ開始
+            addDancer(agent);
+            llStartAnimation(ANIM);
+            llRegionSayTo(agent, 0, "💃 You are dancing!");
+
+            // 音楽が動いていなければ開始（最初の参加者が来たら再生）
+            if (!music_playing)
+            {
+                startMusic();
+            }
+        }
+        else
+        {
+            // 権限拒否またはその他
+            key agent = llGetPermissionsKey();
+            llRegionSayTo(agent, 0, "⚠️ Permission not granted. Tap again if you change your mind.");
+        }
+    }
+
+    // タイマーで次のサウンドを再生
+    timer()
+    {
+        if (!music_playing) return;
+
+        music_index++;
+        if (music_index >= llGetListLength(SOUND_LIST))
+        {
+            // ループ方式：最後まで来たら最初に戻る
+            music_index = 0;
+        }
+        // 次の区切り音を再生
+        llTriggerSound(llList2String(SOUND_LIST, music_index), 1.0);
+    }
+
+    // キーで外部から停止させたいとき用（任意）
+    listen(integer chan, string name, key id, string msg)
+    {
+        if (msg == "stop")
+        {
+            // 全員のアニメを止める
+            integer i;
+            for (i = 0; i < llGetListLength(dancers); ++i)
+            {
+                key av = llList2Key(dancers, i);
+                llStopAnimation(ANIM);
+            }
+            dancers = [];
+            stopMusic();
+        }
+    }
+
+    on_rez(integer start_param)
+    {
+        // リセット
+        dancers = [];
+        music_playing = FALSE;
+        music_index = 0;
+        llSetTimerEvent(0.0);
+        llResetScript();
+    }
+
+    changed(integer change)
+    {
+        // オブジェクトが内容変更されたらリセットして安全に動作させる
+        if (change & CHANGED_INVENTORY)
+        {
+            dancers = [];
+            music_playing = FALSE;
+            music_index = 0;
+            llSetTimerEvent(0.0);
+        }
+    }
+}
+
