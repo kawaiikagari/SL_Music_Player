@@ -3,7 +3,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
-const source = fs.readFileSync(path.join(__dirname, '..', 'SL_Music_Player_v0.8.0-beta.3.lsl'), 'utf8');
+const source = fs.readFileSync(path.join(__dirname, '..', 'archive', 'SL_Music_Player_v0.8.0-beta.3.lsl'), 'utf8');
 const env = {
   gRunCount: 0, gRunMode: 0, gRunRandom: false, gRunPos: 0, gOperator: null,
   gSelected: 0, gRepeat: false, gRandom: false,

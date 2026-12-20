@@ -1,0 +1,9 @@
+# 旧版の保存
+
+- `SL_Music_Player_v0.8.0-beta.1.lsl`：復元した旧版原本。
+- `SL_Music_Player_v0.8.0-beta.3.lsl`：不具合調査・既存回帰モデル用の旧版。
+- `SL_Music_Player_v0.8.0-beta.4.lsl` はクリック関連の追記を含む旧版です。
+- `SL_Music_Player_v0.8.0-beta.7_before-memory-fix.lsl` は実機でStack-Heap Collisionが報告された初回beta.7の原本です。メモリ対策はbeta.8に含まれます。
+- [SL_Music_Player_v0.8.0-beta.8.lsl](SL_Music_Player_v0.8.0-beta.8.lsl) はユーザーがbeta.8と命名したメモリ対策版です。原本のヘッダーと画面表示はbeta.7のままです。
+
+旧版の内容は保存時のままです。現行版は上位フォルダーの [SL_Music_Player_v0.8.0-beta.9.lsl](../SL_Music_Player_v0.8.0-beta.9.lsl) です。

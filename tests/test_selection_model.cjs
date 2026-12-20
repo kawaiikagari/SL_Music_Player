@@ -4,8 +4,8 @@ const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
 const root = path.join(__dirname, '..');
-const source = fs.readFileSync(path.join(root, 'SL_Music_Player_v0.8.0-beta.4.lsl'), 'utf8');
-const baseline = fs.readFileSync(path.join(root, 'SL_Music_Player_v0.8.0-beta.1.lsl'), 'utf8');
+const source = fs.readFileSync(path.join(root, 'archive', 'SL_Music_Player_v0.8.0-beta.4.lsl'), 'utf8');
+const baseline = fs.readFileSync(path.join(root, 'archive', 'SL_Music_Player_v0.8.0-beta.1.lsl'), 'utf8');
 const env = {
   gTitles: ['Alpha', 'Beta', '日本語,曲'], gRandom: 0, gRepeat: 0,
   gRun: [], gRemaining: [], gPlayed: [], gRunPos: 0, gRunRandom: 0,

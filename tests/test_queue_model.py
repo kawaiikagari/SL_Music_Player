@@ -4,7 +4,7 @@ import json
 import unittest
 from pathlib import Path
 
-SOURCE = (Path(__file__).resolve().parents[1] / 'SL_Music_Player_v0.8.0-beta.3.lsl').read_text(encoding='utf-8')
+SOURCE = (Path(__file__).resolve().parents[1] / 'archive' / 'SL_Music_Player_v0.8.0-beta.3.lsl').read_text(encoding='utf-8')
 # The current player uses a common configured duration, not an embedded song table.
 ROWS = json.loads((Path(__file__).parent / 'fixtures' / 'measured_sets_v0.6.0.json').read_text(encoding='utf-8'))['rows']
 LEAD = float(re.search(r'float QUEUE_LEAD = ([\d.]+);', SOURCE)[1])

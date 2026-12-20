@@ -17,7 +17,7 @@ if args.deps:
 import lummao
 
 REPO = Path(__file__).resolve().parents[1]
-TARGET = REPO / 'SL_Music_Player_v0.8.0-beta.4.lsl'
+TARGET = REPO / 'archive' / 'SL_Music_Player_v0.8.0-beta.4.lsl'
 OWNER = lummao.Key('10000000-0000-0000-0000-000000000001')
 VISITOR = lummao.Key('10000000-0000-0000-0000-000000000002')
 
