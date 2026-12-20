@@ -1,4 +1,4 @@
-// SL_Music_Player | Version: v0.8.0-beta.3
+// SL_Music_Player | Version: v0.8.0-beta.4
 // Second Life / Mono LSL. Put this script and sounds in the SAME prim.
 // Sound names: title_000, title_001 ... (001 start also accepted for existing collections; optional .wav suffix).
 // All visitors may operate the shared player. Close closes only the menu.
@@ -8,12 +8,12 @@
 
 float gSeconds = 29.5;
 string SECONDS_KEY = "SLMP.seconds";
-float QUEUE_LEAD = 6.0; // reserve the next clip before the estimated end
+float QUEUE_LEAD = 30.0; // reserve the next clip before the estimated end
 float QUEUE_MIN_PLAY = 0.25; // let the current request start before queueing
 float QUEUE_FLAG_WAIT = 0.75; // queuing is a prim property and is not instantaneous
 float FINISH_GRACE = 1.0; // status only: never forcibly stop the naturally ending final clip
 
-string VERSION = "v0.8.0-beta.3";
+string VERSION = "v0.8.0-beta.4";
 integer gTestMode = FALSE;
 float OPERATOR_LIMIT = 20.0;
 key gOperator = NULL_KEY;
@@ -31,7 +31,7 @@ integer gSelected = 0;
 integer gClip = 0;
 integer gPhase = 0; // 0 stopped, 1 preloading, 2 preparing, 3 playing
 integer gPaused = FALSE;
-integer gLastSent = -1;
+integer gAutostart = TRUE;
 integer gWarmIndex = 0;
 integer gWarmEnd = 0;
 float gWarmUntil = 0.0;
@@ -41,13 +41,13 @@ float gClipStart = 0.0;
 float gClipEnd = 0.0;
 integer gQueuedClip = -1; // only one reserve; -1 means none scheduled
 integer gPreloadedThrough = -1; // highest index requested from the current window
-integer gRepeat = FALSE; // repeat the entire active run
-integer gRunMode = 0; // 0 single, 1 reserved, 2 all
+integer gRepeat = 0; // 0 off, 1 current, 2 playlist
 list gReserved;
-integer gRunCount;
+list gRun;
 integer gRunRandom;
+list gRemaining;
+list gPlayed;
 string SET_KEY = "MP_SETLIST";
-string RES_KEY = "MP_RESERVATION";
 integer gRunPos;
 integer gRandom;
 float gVolume = 1.0;
@@ -122,12 +122,6 @@ string songTitle(string item)
     return llGetSubString(stem, 0, -5);
 }
 
-// One integer per clip: high bits = sequence, low bits = inventory index.
-string clipName(integer pos)
-{
-    return llGetInventoryName(INVENTORY_SOUND, llList2Integer(gPlaylist, pos) & 65535);
-}
-
 list songFiles(string title)
 {
     list result = [];
@@ -136,7 +130,7 @@ list songFiles(string title)
     for (i = 0; i < n; ++i)
     {
         string item = llGetInventoryName(INVENTORY_SOUND, i);
-        if (partNumber(item) >= 0 && songTitle(item) == title) result += [(partNumber(item) << 16) | i];
+        if (partNumber(item) >= 0 && songTitle(item) == title) result += [item];
     }
     return llListSort(result, 1, TRUE);
 }
@@ -146,7 +140,7 @@ scanSounds()
     list candidates = [];
     integer count = llGetInventoryNumber(INVENTORY_SOUND);
     integer i;
-    integer overflow = (count > 65535);
+    integer overflow = FALSE;
     integer soundCount = 0;
     for (i = 0; i < count; ++i)
     {
@@ -177,11 +171,11 @@ scanSounds()
         list files = songFiles(title);
         integer j;
         integer size = llGetListLength(files);
-        integer first = llList2Integer(files, 0) >> 16;
+        integer first = partNumber(llList2String(files, 0));
         integer valid = (first == 0 || first == 1);
         for (j = 0; j < size; ++j)
         {
-            if ((llList2Integer(files, j) >> 16) != j + first) valid = FALSE;
+            if (partNumber(llList2String(files, j)) != j + first) valid = FALSE;
         }
         if (valid) gTitles += [title];
         else notify("連番の欠番・重複のため除外: " + title + "（000または001開始の連番にしてください）");
@@ -201,16 +195,16 @@ saveReservations()
         names += [llList2String(gTitles, llList2Integer(gReserved, i))];
     string value = "[]";
     if (llGetListLength(names)) value = llList2Json(JSON_ARRAY, names);
-    if (llLinksetDataRead(RES_KEY) == value) return;
-    if (llLinksetDataWrite(RES_KEY, value) != 0)
+    if (llLinksetDataWrite("SLMP.reserved", value) != 0
+        && llLinksetDataRead("SLMP.reserved") != value)
         llOwnerSay("Reservation save failed / 予約保存失敗");
 }
 
 saveSettings()
 {
     string value = llList2Json(JSON_ARRAY, [gRandom, gRepeat, gVolume, gRadius, gCacheWait, gHover, gTestMode]);
-    if (llLinksetDataRead("SLMP.settings") == value) return;
-    if (llLinksetDataWrite("SLMP.settings", value) != 0)
+    if (llLinksetDataWrite("SLMP.settings", value) != 0
+        && llLinksetDataRead("SLMP.settings") != value)
         llOwnerSay("Settings save failed / 設定保存失敗");
 }
 
@@ -223,7 +217,7 @@ loadSettings()
         if (llGetListLength(v) == 7)
         {
             gRandom = llList2Integer(v, 0) != 0;
-            gRepeat = llList2Integer(v, 1) != 0; // migrate both legacy repeat modes to ON
+            gRepeat = llList2Integer(v, 1);
             gVolume = llList2Float(v, 2);
             gRadius = llList2Float(v, 3);
             gCacheWait = llList2Float(v, 4);
@@ -231,8 +225,8 @@ loadSettings()
             gTestMode = llList2Integer(v, 6) != 0;
         }
     }
-    value = llLinksetDataRead(RES_KEY);
-    if (value == "") value = llLinksetDataRead("SLMP.reserved");
+    value = llLinksetDataRead("SLMP.reserved");
+    if (value == "") value = llLinksetDataRead("MP_RESERVATION");
     if (llJsonValueType(value, []) == JSON_ARRAY)
     {
         list names = llJson2List(value);
@@ -258,7 +252,8 @@ sampleMemory()
 
 string repeatText(integer jp)
 {
-    if (gRepeat) return "ON";
+    if (gRepeat == 1) return tr(jp, "1曲", "One");
+    if (gRepeat == 2) return tr(jp, "予約全体", "Playlist");
     return "OFF";
 }
 
@@ -311,7 +306,7 @@ stopAudio(integer rewind)
     clearPlaybackState(rewind);
 }
 
-prepareSongState(integer index, integer firstClip)
+prepareSongState(integer index, integer firstClip, integer autoplay)
 {
     clearPlaybackState(FALSE);
     integer count = llGetListLength(gTitles);
@@ -321,10 +316,9 @@ prepareSongState(integer index, integer firstClip)
     gSelected = index;
     gPlaylist = [];
     gPlaylist = songFiles(llList2String(gTitles, gSelected));
-    if (!llGetListLength(gPlaylist)) { clearPlaybackState(TRUE); updateHover(); return; }
     if (firstClip < 0 || firstClip >= llGetListLength(gPlaylist)) firstClip = 0;
     gClip = firstClip;
-    gLastSent = firstClip - 1;
+    gAutostart = autoplay;
     gWarmIndex = gClip;
     gPreloadedThrough = gClip - 1;
     gWarmEnd = gClip + PRELOAD_AHEAD + 1;
@@ -334,22 +328,21 @@ prepareSongState(integer index, integer firstClip)
     updateHover();
 }
 
-prepareSong(integer index, integer firstClip)
+prepareSong(integer index, integer firstClip, integer autoplay)
 {
     stopAudio(FALSE);
-    prepareSongState(index, firstClip);
+    prepareSongState(index, firstClip, autoplay);
 }
 
 // Only one call for each reservation. The timer never replays a queued clip at its boundary.
 reserveNext(integer next, float now)
 {
-    if (gQueuedClip != -1 || next != gLastSent + 1) return;
+    if (gQueuedClip != -1) return;
     if (next != gClip + 1 || next >= llGetListLength(gPlaylist)) return;
-    llPlaySound(clipName(next), gVolume);
-    gLastSent = next;
+    llPlaySound(llList2String(gPlaylist, next), gVolume);
     gQueuedClip = next;
     if (gTestMode)
-        notify("QUEUE " + clipName(next)
+        notify("QUEUE " + llList2String(gPlaylist, next)
             + " remaining=" + (string)(gClipEnd - now)
             + " dilation=" + (string)llGetRegionTimeDilation());
 }
@@ -363,7 +356,7 @@ preloadFuture(integer count)
     if (next <= gClip) next = gClip + 1;
     if (next <= target)
     {
-        llPreloadSound(clipName(next));
+        llPreloadSound(llList2String(gPlaylist, next));
         gPreloadedThrough = next;
     }
 }
@@ -388,100 +381,144 @@ setSession(key avatar, integer menu, integer page)
     }
 }
 
-// The queue is editable. MP_SETLIST is the immutable track selection for a run.
-integer storeSet(string doc)
+// Build the selection only in response to an explicit user selection/edit.
+integer writeSelection(string doc)
 {
-    if (doc != JSON_INVALID && llJsonValueType(doc, ["tracks"]) == JSON_ARRAY)
-    {
-        if (llLinksetDataRead(SET_KEY) == doc) return TRUE;
-        if (llLinksetDataWrite(SET_KEY, doc) == 0) return TRUE;
-    }
-    llOwnerSay("セットリスト保存失敗 / Setlist write failed");
+    if (doc == JSON_INVALID || llJsonValueType(doc, ["tracks"]) != JSON_ARRAY) return FALSE;
+    if (llLinksetDataRead(SET_KEY) == doc) return TRUE;
+    if (llLinksetDataWrite(SET_KEY, doc) == 0) return TRUE;
+    llOwnerSay("セットリスト保存失敗 / Setlist save failed");
     return FALSE;
 }
 
-string repeatValue(integer enabled)
+integer selectSet(list tracks, string source)
 {
-    if (enabled) return JSON_TRUE;
-    return JSON_FALSE;
+    list names = [];
+    integer i;
+    for (i = 0; i < llGetListLength(tracks); ++i)
+        names += [llList2String(gTitles, llList2Integer(tracks, i))];
+    string ordering = "sequence";
+    if (gRandom) ordering = "random";
+    string doc = llList2Json(JSON_OBJECT, ["source", source, "order", ordering, "repeat_mode", gRepeat]);
+    string repeated = JSON_FALSE;
+    if (gRepeat) repeated = JSON_TRUE;
+    doc = llJsonSetValue(doc, ["repeat"], repeated);
+    string values = "[]";
+    if (llGetListLength(names)) values = llList2Json(JSON_ARRAY, names);
+    doc = llJsonSetValue(doc, ["tracks"], values);
+    for (i = 0; i < llGetListLength(names); ++i)
+        if (llJsonGetValue(doc, ["tracks", i]) != llList2String(names, i)) return FALSE;
+    return writeSelection(doc);
 }
 
-toggleRepeat()
+list savedTracks()
 {
-    if (gRunCount > 0)
+    string doc = llLinksetDataRead(SET_KEY);
+    if (llJsonValueType(doc, ["tracks"]) != JSON_ARRAY) return [];
+    list names = llJson2List(llJsonGetValue(doc, ["tracks"]));
+    list tracks = [];
+    integer i;
+    for (i = 0; i < llGetListLength(names); ++i)
     {
-        string doc = llLinksetDataRead(SET_KEY);
-        if (!storeSet(llJsonSetValue(doc, ["repeat"], repeatValue(!gRepeat)))) return;
+        integer idx = llListFindList(gTitles, [llList2String(names, i)]);
+        if (idx < 0) return [];
+        tracks += [idx];
     }
-    gRepeat = !gRepeat;
+    return tracks;
 }
 
-integer trackAt(integer pos)
+integer updateSelectionOptions(integer repeatOnly)
 {
-    string title = llJsonGetValue(llLinksetDataRead(SET_KEY), ["tracks", pos]);
-    return llListFindList(gTitles, [title]);
-}
-
-startRun(key avatar, list tracks, integer mode)
-{
-    integer n = llGetListLength(tracks);
-    if (!n)
+    string doc = llLinksetDataRead(SET_KEY);
+    if (doc == "") return TRUE; // No selection yet: do not create one.
+    if (llJsonValueType(doc, ["tracks"]) != JSON_ARRAY) return FALSE;
+    if (repeatOnly)
     {
-        llRegionSayTo(avatar, 0, tr(isJapanese(avatar), "曲が選択されていません。", "No tracks selected."));
+        string repeated = JSON_FALSE;
+        if (gRepeat) repeated = JSON_TRUE;
+        doc = llJsonSetValue(doc, ["repeat"], repeated);
+        return writeSelection(llJsonSetValue(doc, ["repeat_mode"], (string)gRepeat));
+    }
+    string ordering = "sequence";
+    if (gRandom) ordering = "random";
+    return writeSelection(llJsonSetValue(doc, ["order"], ordering));
+}
+
+// Select the next track at playback time; the saved selection is never shuffled.
+integer nextRunTrack()
+{
+    integer count = llGetListLength(gRun);
+    if (!count) return -1;
+    if (!gRunRandom)
+    {
+        integer next = gRunPos + 1;
+        if (next >= count)
+        {
+            if (gRepeat != 2) return -1;
+            next = 0;
+        }
+        gRunPos = next;
+        return llList2Integer(gRun, next);
+    }
+    if (gRunPos + 1 < llGetListLength(gPlayed))
+    {
+        ++gRunPos;
+        return llList2Integer(gPlayed, gRunPos);
+    }
+    integer freshRound = FALSE;
+    if (!llGetListLength(gRemaining))
+    {
+        if (gRepeat != 2) return -1;
+        gRemaining = gRun;
+        gPlayed = [];
+        gRunPos = -1;
+        freshRound = TRUE;
+    }
+    count = llGetListLength(gRemaining);
+    integer excluded = -1;
+    if (freshRound && count > 1) excluded = llListFindList(gRemaining, [gSelected]);
+    integer choices = count;
+    if (excluded >= 0) --choices;
+    integer pick = (integer)llFrand((float)choices);
+    if (pick >= choices) pick = choices - 1;
+    if (excluded >= 0 && pick >= excluded) ++pick;
+    integer track = llList2Integer(gRemaining, pick);
+    gRemaining = llDeleteSubList(gRemaining, pick, pick);
+    gPlayed += [track];
+    ++gRunPos;
+    return track;
+}
+
+integer previousRunTrack()
+{
+    if (gRunRandom)
+    {
+        if (gRunPos > 0) --gRunPos;
+        return llList2Integer(gPlayed, gRunPos);
+    }
+    integer count = llGetListLength(gRun);
+    if (!count) return -1;
+    gRunPos = (gRunPos - 1 + count) % count;
+    return llList2Integer(gRun, gRunPos);
+}
+
+// Playback reads the saved membership; random decisions happen in nextRunTrack.
+startRun(key avatar)
+{
+    list tracks = savedTracks();
+    if (!llGetListLength(tracks))
+    {
+        llRegionSayTo(avatar, 0, "先に曲を選択してください / Select tracks first");
         return;
     }
-    string source = llList2String(["single","reservation","all"], mode);
-    string ordering = "sequence";
-    if (gRandom)
-    {
-        ordering = "random";
-        tracks = llListRandomize(tracks, 1);
-    }
-    list names;
-    integer i;
-    for (i = 0; i < n; ++i)
-        names += [llList2String(gTitles, llList2Integer(tracks, i))];
-    string doc = llList2Json(JSON_OBJECT, ["source",source,"order",ordering,
-        "repeat",repeatValue(gRepeat),"tracks",llList2Json(JSON_ARRAY,names)]);
-    for (i = 0; i < n; ++i)
-    {
-        if (llJsonGetValue(doc, ["tracks", i]) != llList2String(names, i))
-        {
-            llOwnerSay("曲名を保存できません / Invalid track title");
-            return;
-        }
-    }
-    if (!storeSet(doc)) return;
-    gRunMode = mode;
-    gRunCount = n;
-    gRunRandom = gRandom;
-    gRunPos = 0;
+    gRun = tracks;
+    gRunRandom = llJsonGetValue(llLinksetDataRead(SET_KEY), ["order"]) == "random";
+    gRunPos = -1;
+    gRemaining = [];
+    gPlayed = [];
+    if (gRunRandom) gRemaining = tracks;
     gOperator = avatar;
-    prepareSong(trackAt(0), 0);
-}
-
-integer nextTrack()
-{
-    integer pos = gRunPos + 1;
-    if (pos >= gRunCount)
-    {
-        if (!gRepeat || !gRunCount) return -1;
-        pos = 0;
-        if (gRunRandom && gRunCount > 1)
-        {
-            string doc = llLinksetDataRead(SET_KEY);
-            list names = llJson2List(llJsonGetValue(doc, ["tracks"]));
-            if (llGetListLength(names) != gRunCount) return -1;
-            names = llListRandomize(names, 1);
-            if (llList2String(names, 0) == llList2String(gTitles, gSelected))
-                names = llList2List(names, 1, -1) + [llList2String(names, 0)];
-            if (!storeSet(llJsonSetValue(doc, ["tracks"], llList2Json(JSON_ARRAY,names)))) return -1;
-        }
-    }
-    integer idx = trackAt(pos);
-    if (idx < 0) llOwnerSay("セットリストの曲が見つかりません / Track missing");
-    else gRunPos = pos;
-    return idx;
+    prepareSong(nextRunTrack(), 0, TRUE);
 }
 
 string buttonEnglish(string label)
@@ -516,6 +553,7 @@ string buttonEnglish(string label)
     if (label == "音量＋") return "Volume +";
     if (label == "リピート") return "Repeat";
     if (label == "設定") return "Settings";
+    if (label == "先読み") return "Preload";
     if (label == "通知切替") return "Toggle Notice";
     return label;
 }
@@ -552,6 +590,7 @@ string buttonJapanese(string label)
     if (label == "Volume +") return "音量＋";
     if (label == "Repeat") return "リピート";
     if (label == "Settings") return "設定";
+    if (label == "Preload") return "先読み";
     if (label == "Toggle Notice") return "通知切替";
     return label;
 }
@@ -577,7 +616,6 @@ showMenu(key avatar, integer menu, integer page)
         if (page < 0) page = pages - 1;
         if (page >= pages) page = 0;
         text = tr(jp, "曲一覧 ", "Tracks ") + (string)(page + 1) + "/" + (string)pages + tr(jp, "（番号で再生）\n", " (select number)\n");
-        if (menu == 5) text = tr(jp, "予約編集　番号で追加・解除 ", "Queue: toggle by number ") + (string)(page+1) + "/" + (string)pages;
         integer i;
         for (i = 0; i < 4 && page * 4 + i < count; ++i)
         {
@@ -588,19 +626,13 @@ showMenu(key avatar, integer menu, integer page)
             buttons += [number];
         }
         buttons += ["前ページ", "次ページ", "戻る", "停止", "閉じる"];
-        if (menu == 5) { buttons += ["予約全曲", "予約解除", "予約再生"]; }
+        if (menu == 5) { text = tr(jp, "予約編集：番号で追加・解除", "Queue: toggle by number") + "\n" + text; buttons += ["予約全曲", "予約解除", "予約再生"]; }
     }
     else if (menu == 4)
     {
-        string target = tr(jp, "単曲", "Single");
-        if (gRunMode == 1) target = tr(jp, "予約曲", "Reserved tracks");
-        else if (gRunMode == 2) target = tr(jp, "全曲", "All tracks");
-        if (gRunCount && (gPhase || gPaused)) target += " " + (string)(gRunPos + 1) + "/" + (string)gRunCount;
-        if (!gRunCount) target = tr(jp, "未再生（選択待ち）", "Idle (select playback)");
-        text = tr(jp, "楽曲・再生方式", "Tracks / playback") + tr(jp, "\n再生対象: ", "\nTarget: ") + target + tr(jp, "\n予約曲数: ", "\nReserved: ") + (string)llGetListLength(gReserved)
-            + tr(jp, "\n新規再生の順序: ", "\nNew set order: ") + tr(gRandom, tr(jp, "ランダム", "Random"), tr(jp, "順次", "Sequence"))
+        text = tr(jp, "楽曲・再生方式", "Tracks / playback") + tr(jp, "\n予約曲数: ", "\nReserved: ") + (string)llGetListLength(gReserved)
+            + tr(jp, "\n方式: ", "\nOrder: ") + tr(gRandom, tr(jp, "ランダム", "Random"), tr(jp, "順次", "Sequence"))
             + tr(jp, "\nリピート: ", "\nRepeat: ") + repeatText(jp);
-        if (gRunCount && gRandom != gRunRandom) text += tr(jp,"\nセット順序: ","\nSet order: ") + tr(gRunRandom,tr(jp,"ランダム","Random"),tr(jp,"順次","Sequence"));
         buttons = ["曲選択", "予約編集", "予約再生", "全曲再生", "順次", "ランダム", "リピート", "戻る", "閉じる"];
     }
     else if (menu == 2)
@@ -620,9 +652,9 @@ showMenu(key avatar, integer menu, integer page)
                 + tr(jp, "% / リピート ", "% / Repeat ") + repeatText(jp);
         text += tr(jp, "\n閉じる：メニューのみ閉じます。", "\nClose dismisses menu only.");
         buttons = ["再生", "一時停止", "停止", "前の曲", "次の曲", "曲一覧",
-            "音量−", "音量＋", "再生方式", "設定", "予約編集", "閉じる"];
+            "音量−", "音量＋", "再生方式", "設定", "先読み", "閉じる"];
     }
-    if (menu != 1 && menu != 5)
+    if (menu != 1)
     {
         if (gTestMode) text += tr(jp, "\n通知ON：テストモード", "\nNotifications ON: Test mode");
         else text += tr(jp, "\n通知OFF：通常モード", "\nNotifications OFF: Normal mode");
@@ -652,8 +684,6 @@ default
         if (saved >= 2.0 && saved <= 30.0) gSeconds = saved;
         scanSounds();
         loadSettings();
-        if (llLinksetDataRead(RES_KEY) == "" && llLinksetDataRead("SLMP.reserved") != "")
-            llLinksetDataWrite(RES_KEY, llLinksetDataRead("SLMP.reserved"));
         llSetSoundRadius(gRadius);
         sampleMemory();
         gChannel = -1000000 - (integer)llFrand(1900000000.0);
@@ -744,9 +774,17 @@ default
         {
             if (message == "曲選択") { showMenu(id, 1, 0); return; }
             if (message == "予約編集") { showMenu(id, 5, 0); return; }
+            list previousReserved = gReserved;
+            integer previousRandom = gRandom;
+            integer previousRepeat = gRepeat;
             if (message == "順次") gRandom = FALSE;
             else if (message == "ランダム") gRandom = TRUE;
-            else if (message == "リピート") toggleRepeat();
+            else if (message == "リピート")
+        {
+            integer previousRepeat = gRepeat;
+            gRepeat = (gRepeat + 1) % 3;
+            if (!updateSelectionOptions(TRUE)) gRepeat = previousRepeat;
+        }
             else if (message == "予約解除") gReserved = [];
             else if (message == "予約全曲" || message == "全曲再生")
             {
@@ -754,9 +792,16 @@ default
                 integer k;
                 for (k = 0; k < llGetListLength(gTitles); ++k) allTracks += [k];
                 if (message == "予約全曲") gReserved = allTracks;
-                else startRun(id, allTracks, 2);
+                else if (selectSet(allTracks, "all")) startRun(id);
             }
-            else if (message == "予約再生") startRun(id, gReserved, 1);
+            else if (message == "予約再生")
+            {
+                // Switching to the reserved target is an explicit selection.
+                integer ready = TRUE;
+                if (llJsonGetValue(llLinksetDataRead(SET_KEY), ["source"]) != "reservation")
+                    ready = selectSet(gReserved, "reservation");
+                if (ready) startRun(id);
+            }
             else if (menu == 5)
             {
                 if (message == "前ページ") --page;
@@ -772,8 +817,17 @@ default
                     }
                 }
             }
-            if (message == "予約解除" || message == "予約全曲" || (menu == 5 && llListFindList(["1", "2", "3", "4"], [message]) >= 0)) saveReservations();
-            if (message == "順次" || message == "ランダム" || message == "リピート") saveSettings();
+            if (message == "予約解除" || message == "予約全曲" || (menu == 5 && llListFindList(["1", "2", "3", "4"], [message]) >= 0))
+            {
+                if (selectSet(gReserved, "reservation")) saveReservations();
+                else gReserved = previousReserved;
+            }
+            if (message == "順次" || message == "ランダム" || message == "リピート")
+            {
+                if (!updateSelectionOptions(message == "リピート"))
+                { gRandom = previousRandom; gRepeat = previousRepeat; }
+                saveSettings();
+            }
             updateHover();
             showMenu(id, menu, page);
             return;
@@ -787,7 +841,7 @@ default
                 integer song = page * 4 + (integer)message - 1;
                 if (song < llGetListLength(gTitles))
                 {
-                    startRun(id, [song], 0);
+                    if (selectSet([song], "single")) startRun(id);
                 }
                 showMenu(id, 0, 0);
                 return;
@@ -821,28 +875,16 @@ default
             showMenu(id, 2, 0);
             return;
         }
-        if (message == "予約編集") { showMenu(id, 5, 0); return; }
-        if (message == "曲一覧") { showMenu(id, 1, 0); return; }
-        if (message == "再生方式") { showMenu(id, 4, 0); return; }
+        if (message == "曲一覧" || message == "再生方式") { showMenu(id, 4, 0); return; }
         if (message == "設定") { showMenu(id, 2, 0); return; }
         if (message == "再生")
         {
-            if (gPhase == 0 && llGetListLength(gTitles))
+            if (gPhase == 0 && llGetListLength(gTitles) > 0)
             {
-                if (!gRunCount) startRun(id, [gSelected], 0);
-                else
-                {
-                    integer pos = 0;
-                    if (gPaused) pos = gRunPos;
-                    integer idx = trackAt(pos);
-                    if (idx >= 0)
-                    {
-                        gOperator = id;
-                        gRunPos = pos;
-                        prepareSong(idx, gClip);
-                    }
-                }
+                if (gPaused) { gOperator = id; prepareSong(gSelected, gClip, TRUE); }
+                else startRun(id);
             }
+            else if (gPhase == 1) { gOperator = id; gAutostart = TRUE; }
         }
         else if (message == "一時停止")
         {
@@ -850,29 +892,40 @@ default
         }
         else if (message == "前の曲" || message == "次の曲")
         {
-            integer step = 1;
-            if (message == "前の曲") step = -1;
-            integer n = llGetListLength(gTitles);
-            if (gRunCount > 1)
+            integer n = llGetListLength(gRun);
+            if (n > 1)
             {
-                integer dest = (gRunPos + step + gRunCount) % gRunCount;
-                integer songIndex = trackAt(dest);
-                if (songIndex >= 0)
-                {
-                    gRunPos = dest;
-                    gOperator = id;
-                    prepareSong(songIndex, 0);
-                }
+                integer next;
+                if (message == "前の曲") next = previousRunTrack();
+                else next = nextRunTrack();
+                if (next >= 0) { gOperator = id; prepareSong(next, 0, TRUE); }
+                else stopAudio(TRUE);
             }
-            else if (n) startRun(id, [(gSelected + step + n) % n], 0);
+            else
+            {
+                n = llGetListLength(gTitles);
+                integer step = 1;
+                if (message == "前の曲") step = -1;
+                if (n > 0)
+                    if (selectSet([(gSelected + step + n) % n], "single")) startRun(id);
+            }
         }
         else if (message == "音量−") gVolume -= 0.1;
         else if (message == "音量＋") gVolume += 0.1;
-        else if (message == "リピート") toggleRepeat();
+        else if (message == "リピート")
+        {
+            integer previousRepeat = gRepeat;
+            gRepeat = (gRepeat + 1) % 3;
+            if (!updateSelectionOptions(TRUE)) gRepeat = previousRepeat;
+        }
+        else if (message == "先読み")
+        {
+            if (gPhase == 0) { gOperator = id; prepareSong(gSelected, 0, FALSE); }
+        }
         if (gVolume < 0.0) gVolume = 0.0;
         if (gVolume > 1.0) gVolume = 1.0;
         if (message == "音量−" || message == "音量＋" || message == "リピート") saveSettings();
-        if (gPhase == 3 && (message == "音量−" || message == "音量＋")) llAdjustSoundVolume(gVolume);
+        if (gPhase == 3) llAdjustSoundVolume(gVolume);
         updateHover();
         showMenu(id, 0, 0);
     }
@@ -900,7 +953,7 @@ default
             // One preload per timer event: no long blocking sleep loop.
             if (gWarmIndex < gWarmEnd)
             {
-                llPreloadSound(clipName(gWarmIndex));
+                llPreloadSound(llList2String(gPlaylist, gWarmIndex));
                 ++gWarmIndex;
                 gPreloadedThrough = gWarmIndex - 1;
                 if (gWarmIndex == gWarmEnd) gWarmUntil = llGetTime() + gCacheWait;
@@ -908,7 +961,7 @@ default
                 return;
             }
             if (now < gWarmUntil) return;
-
+            if (!gAutostart) { gPhase = 0; gOperator = NULL_KEY; updateHover(); return; }
             // Enable queue BEFORE the first playback request and let the flag settle.
             llSetSoundQueueing(TRUE);
             gBeginAt = llGetTime() + QUEUE_FLAG_WAIT;
@@ -918,11 +971,10 @@ default
         if (gPhase == 2 && now >= gBeginAt)
         {
             gPhase = 3;
-            llPlaySound(clipName(gClip), gVolume);
-            gLastSent = gClip;
+            llPlaySound(llList2String(gPlaylist, gClip), gVolume);
             gClipStart = llGetTime();
             gClipEnd = gClipStart + gSeconds;
-            if (gTestMode) notify("START " + clipName(gClip) + " clock=" + (string)gClipStart + " duration=" + (string)gSeconds);
+            if (gTestMode) notify("START " + llList2String(gPlaylist, gClip) + " clock=" + (string)gClipStart + " duration=" + (string)gSeconds);
             // The current and next two clips have been requested by the warmup.
             gQueuedClip = -1;
             updateHover();
@@ -943,18 +995,16 @@ default
                 {
                     reserveNext(next, now);
                     boundary = llGetTime();
-                    notify("LATE_QUEUE " + clipName(next)
+                    notify("LATE_QUEUE " + llList2String(gPlaylist, next)
                         + " late=" + (string)(boundary - gClipEnd));
                 }
             }
-            if (gQueuedClip != next) return;
-            if (now >= boundary + gSeconds) boundary = now;
             ++gClip;
             gClipStart = boundary;
             gClipEnd = boundary + gSeconds;
             gQueuedClip = -1;
             if (gTestMode)
-                notify("BOUNDARY_EST " + clipName(gClip)
+                notify("BOUNDARY_EST " + llList2String(gPlaylist, gClip)
                     + " elapsed=" + (string)now
                     + " scheduled=" + (string)boundary
                     + " duration=" + (string)gSeconds);
@@ -963,22 +1013,26 @@ default
         }
         if (gClip == count - 1 && now >= gClipEnd + FINISH_GRACE)
         {
-            notify("DONE_EST " + clipName(gClip));
-            gPlaylist = [];
-            integer nextSong = nextTrack();
-            if (nextSong >= 0 && operatorNearby(gOperator))
+            integer nextSong = -1;
+            if (gRepeat == 1) nextSong = gSelected;
+            else nextSong = nextRunTrack();
+            key previousOperator = gOperator;
+            // Let the final sound expire naturally; no llStopSound at a guessed finish.
+            notify("DONE_EST " + llList2String(gPlaylist, gClip));
+            clearPlaybackState(TRUE);
+            if (nextSong >= 0 && operatorNearby(previousOperator))
             {
-                notify("SETLIST " + (string)(gRunPos + 1) + "/" + (string)gRunCount);
-                prepareSongState(nextSong, 0);
+                gOperator = previousOperator;
+                // Preload the next song without cutting any residual last clip.
+                prepareSongState(nextSong, 0, TRUE);
             }
-            else clearPlaybackState(TRUE);
             updateHover();
             return;
         }
         // Reserve first: llPreloadSound can block the script for about one second.
         if (gClip + 1 < count && gQueuedClip == -1
             && now >= gClipStart + QUEUE_MIN_PLAY
-            && (gSeconds < 3.0 || (gClipEnd - now <= QUEUE_LEAD && now >= gClipStart + gSeconds * 0.5)))
+            && gClipEnd - now <= QUEUE_LEAD)
         {
             reserveNext(gClip + 1, now);
             return;
@@ -986,7 +1040,7 @@ default
         // Rolling preload stays outside the critical reservation window where possible.
         if (gPreloadedThrough < count - 1 && gPreloadedThrough < gClip + PRELOAD_AHEAD
             && gClipEnd - now > 1.2
-            && (gQueuedClip != -1 || gClipEnd - now > QUEUE_LEAD + 1.25 || now + 1.25 < gClipStart + gSeconds * 0.5))
+            && (gQueuedClip != -1 || gClipEnd - now > QUEUE_LEAD + 1.25))
         {
             preloadFuture(count);
         }
