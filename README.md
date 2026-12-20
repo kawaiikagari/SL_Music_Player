@@ -48,6 +48,7 @@ node tests/test_setlist_model.cjs
 正式な保存先：`C:\Users\KawaiiKagari\Documents\GitHub\SL_Music_Player`。
 GitHub Desktopの File > Add Local Repository でこのフォルダーを選択します。既存 `.git`・コミット・タグを保持し、mainへ新しい保存コミットと `v0.8.0-beta.3` タグを追加します。外部転送は行いません。
 `SL_Music_Player_v0.8.0-beta.1.lsl` は作業開始時に存在した旧原本として保存しています。使用する本体は `SL_Music_Player.lsl` です。
+`SL_Music_Player_v0.8.0-beta.3.lsl` は最新版の確認用完全版です。`SL_Music_Player.lsl` と内容は同一です。同じプリムへ両方を入れず、1本だけ使用してください。
 v0.1.0〜v0.5.0-beta.1は過去原本から再構成した履歴です。今回未取得の中間版のGit履歴は作成していません。
 
 変更は [CHANGELOG.md](CHANGELOG.md)、来歴と未確認事項は [DEVELOPMENT_HISTORY.md](DEVELOPMENT_HISTORY.md)、継続開発のルールは [AGENTS.md](AGENTS.md) を参照してください。
