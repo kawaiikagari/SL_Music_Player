@@ -1,4 +1,4 @@
-"""Execute beta.10's complete converted LSL with mocked Simulator services.
+"""Execute beta.11's complete converted LSL with mocked Simulator services.
 
 python -X utf8 tests/test_player_runtime.py [--deps PATH_TO_LUMMAO]
 """
@@ -7,7 +7,7 @@ import json
 import re
 from test_touch_runtime import World as BaseWorld, OWNER, VISITOR, REPO, lummao
 
-VERSION = 'v0.8.0-beta.10'
+VERSION = 'v0.8.0-beta.11'
 series, current = VERSION.rsplit('.', 1)
 archived = [int(match[1]) for path in (REPO / 'archive').glob('*.lsl')
             if (match := re.fullmatch(r'SL_Music_Player_' + re.escape(series) +
@@ -31,6 +31,7 @@ class World(BaseWorld):
         b['llLinksetDataRead'] = self.read_data
         b['llLinksetDataDelete'] = self.delete_data
         b['llFrand'] = self.rand
+        b['llGetMemoryLimit'] = lambda: self.memory_limit
 
     def rand(self, limit):
         if limit < 100:
@@ -61,7 +62,7 @@ class World(BaseWorld):
         await self.script.execute()
 
 
-INDEX = 'MP_SETLIST.index'
+INDEX = 'SL_Music_Player.index'
 IDS = 'ABCDEFGHIJKLMNOPQRST'
 
 
@@ -69,7 +70,7 @@ def records_for(w):
     header = w.data[INDEX]
     result = []
     for slot in header[4:].split(':')[0]:
-        row = w.data['MP_SETLIST.' + slot]
+        row = w.data['SL_Music_Player.song.' + slot]
         assert row[2] == row[-4] == '|'
         result.append(dict(number=int(row[:2]), title=row[3:-4], max_part=int(row[-3:])))
     return result
@@ -243,7 +244,7 @@ async def click_checks():
     await w.press(OWNER, '再読込')
     await ready(w)
     await w.click()
-    assert w.script.gReserved == 'A' and '予約編集' in w.dialogs[-1][2]
+    assert w.script.gReserved == '' and '予約編集' in w.dialogs[-1][2]
     cases += 1
     return cases
 
@@ -271,8 +272,10 @@ async def storage_checks():
 
     # The saved numbers are resolved by title after inventory reordering.
     r = World(SOURCE, sounds=sounds[::-1])
-    r.data = dict(w.data)
     await r.start()
+    r.data = dict(w.data)
+    r.script.queue_event('changed', [1])
+    await r.script.execute()
     await ready(r)
     assert r.script.gReserved == IDS[::-1] and not r.writes
     await r.click()
@@ -288,7 +291,7 @@ async def storage_checks():
 
     # Failure on a changed row or directory never discards the current set.
     original = dict(w.data)
-    for fail_key in ('MP_SETLIST.V', INDEX):
+    for fail_key in ('SL_Music_Player.song.V', INDEX):
         w.script.builtin_funcs['llLinksetDataWrite'] = (
             lambda k, v: 1 if k == fail_key else w.write_data(k, v))
         assert not await w.script.selectSet('ACB', 'single')
@@ -320,17 +323,17 @@ async def storage_checks():
     assert sorted(w.script.gOrder) == list('ABC') and w.script.gNextFirst == -1
     cases += 1
 
-    # A beta.9 JSON object array is read only on Play, never at startup.
+    # Oversized historical values and reserved slots are removed without reading.
     w = World(SOURCE)
-    w.data['MP_SETLIST'] = json.dumps({'source': 'single', 'order': 'sequence',
-        'tracks': [dict(number=1, title='Alpha', max_part=1)]})
+    other = {'AnotherApp.settings': 'keep', 'MP_SETLIST.AA': 'keep', 'SL_Music_Player.song.notes': 'keep'}
+    w.data.update(other)
+    for key in ('MP_SETLIST', 'SLMP.settings', 'SLMP.reserved', 'MP_SETLIST.9',
+                'MP_PLAY_ORDER', 'SL_Music_Player.song.Z', INDEX):
+        w.data[key] = 'x' * 50000
     await w.start()
+    assert w.data == other and not w.read_keys and w.inventory_reads == 0
     await ready(w)
-    assert 'MP_SETLIST' not in w.read_keys
-    await w.script.startRun(OWNER)
-    assert w.script.gOrder == 'A' and INDEX not in w.data
-    assert await w.script.selectSet('B', 'single')
-    assert 'MP_SETLIST' not in w.data and selected_names(w) == ['日本語']
+    assert w.data == other and not w.read_keys and w.script.gOrder == ''
     cases += 1
 
     # Stop writing if headroom drops while the selection is changing.
@@ -375,7 +378,7 @@ async def tests():
     w = World(SOURCE, sounds=sounds)
     await w.start()
     await tick(w)
-    assert w.script.gScanAt == 12
+    assert w.script.gScanAt == 6
     await w.click()
     assert len(w.dialogs) == 1
     await ready(w)
@@ -417,7 +420,7 @@ async def tests():
     await w.press(OWNER, '再生')
     assert w.script.gOrder == 'CA' and w.script.gSelected == 2
     assert w.shuffles == 1 and w.data[INDEX] == saved
-    order_doc = json.loads(w.data['MP_PLAY_ORDER'])
+    order_doc = json.loads(w.data['SL_Music_Player.order'])
     assert order_doc == {'catalog_numbers': [1, 3], 'play_order': [1, 0]}
     assert await w.script.nextRunTrack() == 0
     assert await w.script.nextRunTrack() == -1
@@ -549,19 +552,27 @@ async def tests():
     await w.click()
     assert len(w.dialogs) == 1
     cases += 1
-    # Legacy name-only JSON is accepted without rewriting it at startup/Play.
+    # Rez starts a fresh VM whose first action is the same purge as manual reset.
     w = World(SOURCE)
-    w.data['MP_SETLIST'] = json.dumps({'source': 'single', 'order': 'sequence', 'tracks': ['Alpha']})
-    legacy_doc = w.data['MP_SETLIST']
     await w.start()
     await ready(w)
-    assert await w.script.readRefs(legacy_doc, 0) == 'A'
-    await w.script.startRun(OWNER)
-    assert w.data['MP_SETLIST'] == legacy_doc
+    assert await w.script.selectSet('A', 'single')
+    w.data['foreign.setting'] = 'keep'
+    reset = []
+    w.script.builtin_funcs['llResetScript'] = lambda: reset.append(True)
+    w.script.queue_event('on_rez', [0])
+    await w.script.execute()
+    assert reset == [True]
+    rebooted = World(SOURCE)
+    rebooted.data = w.data
+    await rebooted.start()
+    await ready(rebooted)
+    assert rebooted.data == {'foreign.setting': 'keep'} and rebooted.read_keys == []
+    w = rebooted
     cases += 1
     # Reject stale maximums/invalid serials rather than silently playing a different set.
     assert await w.script.selectSet('A', 'single')
-    slot = 'MP_SETLIST.' + w.data[INDEX][4]
+    slot = 'SL_Music_Player.song.' + w.data[INDEX][4]
     for bad in ('01|Alpha|009', '09|Alpha|001', ''):
         w.data[slot] = bad
         assert await w.script.readRefs(w.data[INDEX], 0) == ''
