@@ -1,0 +1,328 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SL_Music_Player_v0.9 機能取扱説明書</title>
+  <style>
+    :root {
+      --bg: #0f172a;
+      --panel: #1e293b;
+      --panel-2: #162032;
+      --text: #e2e8f0;
+      --muted: #94a3b8;
+      --accent: #38bdf8;
+      --accent-2: #22c55e;
+      --warn: #f59e0b;
+      --border: #334155;
+      --code-bg: #0b1220;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: "Hiragino Kaku Gothic ProN", "Yu Gothic", Meiryo, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.65;
+    }
+    header {
+      background: linear-gradient(135deg, #0ea5e9 0%, #1d4ed8 100%);
+      color: #fff;
+      padding: 28px 24px;
+      border-bottom: 1px solid rgba(255,255,255,0.15);
+    }
+    header h1 { margin: 0 0 6px; font-size: 1.6rem; }
+    header p { margin: 0; opacity: 0.92; font-size: 0.95rem; }
+    .container {
+      max-width: 1040px;
+      margin: 0 auto;
+      padding: 24px 20px 64px;
+    }
+    nav.toc {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 16px 20px;
+      margin-bottom: 24px;
+    }
+    nav.toc strong { display: block; margin-bottom: 8px; color: var(--accent); }
+    nav.toc ul {
+      margin: 0;
+      padding-left: 20px;
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+      gap: 6px 18px;
+    }
+    nav.toc a { color: var(--text); text-decoration: none; }
+    nav.toc a:hover { color: var(--accent); text-decoration: underline; }
+    section {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 20px 22px;
+      margin-bottom: 20px;
+    }
+    h2 {
+      margin: 0 0 14px;
+      font-size: 1.25rem;
+      color: var(--accent);
+      border-bottom: 1px solid var(--border);
+      padding-bottom: 6px;
+    }
+    h3 { margin: 18px 0 8px; font-size: 1.05rem; color: #f8fafc; }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      margin: 10px 0 14px;
+      font-size: 0.92rem;
+    }
+    th, td {
+      border: 1px solid var(--border);
+      padding: 8px 10px;
+      text-align: left;
+      vertical-align: top;
+    }
+    th { background: var(--panel-2); color: #f1f5f9; }
+    code {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      background: var(--code-bg);
+      border: 1px solid #24344d;
+      border-radius: 4px;
+      padding: 1px 5px;
+      font-size: 0.88em;
+      color: #7dd3fc;
+    }
+    .badge {
+      display: inline-block;
+      padding: 2px 8px;
+      border-radius: 999px;
+      font-size: 0.78rem;
+      font-weight: 700;
+      margin-left: 6px;
+      vertical-align: middle;
+    }
+    .badge-all { background: rgba(34, 197, 94, 0.18); color: #86efac; border: 1px solid rgba(34,197,94,0.4); }
+    .badge-owner { background: rgba(245, 158, 11, 0.18); color: #fcd34d; border: 1px solid rgba(245,158,11,0.4); }
+    .note {
+      background: var(--panel-2);
+      border-left: 4px solid var(--accent);
+      padding: 12px 14px;
+      border-radius: 6px;
+      margin: 12px 0;
+      font-size: 0.92rem;
+    }
+    .warn {
+      background: rgba(245, 158, 11, 0.1);
+      border-left: 4px solid var(--warn);
+      padding: 12px 14px;
+      border-radius: 6px;
+      margin: 12px 0;
+      font-size: 0.92rem;
+    }
+    .grid-2 {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(290px, 1fr));
+      gap: 14px;
+    }
+    .card {
+      background: var(--panel-2);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 14px 16px;
+    }
+    .card h4 { margin: 0 0 8px; color: var(--accent); }
+    ul { margin: 6px 0 12px; padding-left: 20px; }
+    footer {
+      text-align: center;
+      color: var(--muted);
+      font-size: 0.85rem;
+      margin-top: 32px;
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>SL_Music_Player_v0.9 機能取扱説明書</h1>
+    <p>Second Life 用スクリプト <code>SL_Music_Player_UI</code>（<code>v0.9-trackcfg-top-controls</code>）全機能・画面構成・連携コマンド一覧</p>
+  </header>
+
+  <div class="container">
+    <nav class="toc">
+      <strong>目次</strong>
+      <ul>
+        <li><a href="#overview">1. 概要・前提条件</a></li>
+        <li><a href="#main">2. メイン画面（12ボタン）</a></li>
+        <li><a href="#list">3. リスト画面（7ボタン）</a></li>
+        <li><a href="#trackcfg">4. 個別設定画面（曲選択・固定配置）</a></li>
+        <li><a href="#settings">5. 設定画面（オーナー限定・10ボタン）</a></li>
+        <li><a href="#sec">6. 秒数入力（llTextBox）</a></li>
+        <li><a href="#internal">7. 内部連携・ガード・制限仕様</a></li>
+        <li><a href="#trouble">8. トラブルシューティング</a></li>
+      </ul>
+    </nav>
+
+    <section id="overview">
+      <h2>1. 概要・前提条件</h2>
+      <p>
+        <code>SL_Music_Player_UI</code> は Second Life プライム上で動作するダイアログUIスクリプトです。
+        同一プライム内の <code>SL_Music_Player_Core</code> とリンクメッセージ（<code>9001</code> / <code>9002</code> / <code>9003</code>）で連携し、
+        再生制御・予約順管理・ページ送りを実行します。
+      </p>
+      <ul>
+        <li><strong>操作開始</strong>: プライムをタッチ（<code>CLICK_ACTION_TOUCH</code>、タッチテキスト <code>Music</code>）。</li>
+        <li><strong>言語自動切替</strong>: <code>llGetAgentLanguage(id)</code> の先頭2文字が <code>ja</code> なら日本語、それ以外は英語で表示。</li>
+        <li><strong>操作距離制限</strong>: <code>listen</code> 受信時にプライムから <strong>20m以内</strong> のアバターのみ有効。</li>
+        <li><strong>LSL制約準拠</strong>: 三項演算子・<code>break</code>・<code>continue</code> 不使用。</li>
+      </ul>
+    </section>
+
+    <section id="main">
+      <h2>2. メイン画面（12ボタン）<span class="badge badge-all">全利用者</span></h2>
+      <p>タッチ時に最初に開く画面です。<code>llDialog</code> の配列は下段から上段へ3個ずつ格納されます。</p>
+      <table>
+        <thead>
+          <tr><th>画面上の段</th><th>左</th><th>中</th><th>右</th></tr>
+        </thead>
+        <tbody>
+          <tr><td>1段目（最上段 / 配列 <code>[9..11]</code>）</td><td><code>リピート</code> / <code>Repeat</code></td><td><code>シャッフル</code> / <code>Shuffle</code></td><td><code>閉じる</code> / <code>Close</code></td></tr>
+          <tr><td>2段目（配列 <code>[6..8]</code>）</td><td><code>音量-</code> / <code>Vol-</code></td><td><code>音量+</code> / <code>Vol+</code></td><td><code>設定</code> / <code>Settings</code>（※オーナーのみ）</td></tr>
+          <tr><td>3段目（配列 <code>[3..5]</code>）</td><td><code>前へ</code> / <code>Prev</code></td><td><code>次へ</code> / <code>Next</code></td><td><code>リスト</code> / <code>List</code></td></tr>
+          <tr><td>4段目（最下段 / 配列 <code>[0..2]</code>）</td><td><code>停止</code> / <code>Stop</code></td><td><code>一時停止</code> / <code>Pause</code></td><td><code>再生</code> / <code>Play</code></td></tr>
+        </tbody>
+      </table>
+      <table>
+        <thead>
+          <tr><th>ボタン</th><th>送信コマンド / 動作</th><th>機能説明</th></tr>
+        </thead>
+        <tbody>
+          <tr><td><code>再生</code> / <code>Play</code></td><td><code>PLAY</code></td><td>再生を開始します。</td></tr>
+          <tr><td><code>一時停止</code> / <code>Pause</code></td><td><code>PAUSE</code></td><td>再生を一時停止します。</td></tr>
+          <tr><td><code>停止</code> / <code>Stop</code></td><td><code>STOP</code></td><td>再生を停止します。</td></tr>
+          <tr><td><code>前へ</code> / <code>Prev</code></td><td><code>PREV</code></td><td>前の曲へ移動します。</td></tr>
+          <tr><td><code>次へ</code> / <code>Next</code></td><td><code>NEXT</code></td><td>次の曲へ移動します。</td></tr>
+          <tr><td><code>音量-</code> / <code>Vol-</code></td><td><code>VOL-</code></td><td>音量を下げます。</td></tr>
+          <tr><td><code>音量+</code> / <code>Vol+</code></td><td><code>VOL+</code></td><td>音量を上げます。</td></tr>
+          <tr><td><code>リピート</code> / <code>Repeat</code></td><td><code>REP</code></td><td>リピートモードを切り替えます（オフ / 1曲 / 全曲）。</td></tr>
+          <tr><td><code>シャッフル</code> / <code>Shuffle</code></td><td><code>RAND</code></td><td>シャッフル再生のオン・オフを切り替えます。</td></tr>
+          <tr><td><code>リスト</code> / <code>List</code></td><td>UI内遷移（<code>mode = 1</code>）</td><td>リスト画面を開きます。</td></tr>
+          <tr><td><code>設定</code> / <code>Settings</code></td><td>UI内遷移（<code>mode = 2</code>）</td><td>設定画面を開きます（オーナー限定）。</td></tr>
+          <tr><td><code>閉じる</code> / <code>Close</code></td><td>終了</td><td>ダイアログを閉じます（再表示はしない）。</td></tr>
+        </tbody>
+      </table>
+    </section>
+
+    <section id="list">
+      <h2>3. リスト画面（7ボタン）<span class="badge badge-all">全利用者</span></h2>
+      <p>曲番号・前頁/次頁ボタンは配置せず、再生モード切替・一括予約操作・個別設定画面への遷移を行います。</p>
+      <table>
+        <thead>
+          <tr><th>ボタン</th><th>送信コマンド / 動作</th><th>機能説明</th></tr>
+        </thead>
+        <tbody>
+          <tr><td><code>単曲</code> / <code>Single</code></td><td>UI状態（<code>gPickMode = 0</code>）</td><td>個別設定画面での曲選択を「単曲再生」モードにします。</td></tr>
+          <tr><td><code>予約</code> / <code>Queue</code></td><td>UI状態（<code>gPickMode = 1</code>）</td><td>個別設定画面での曲選択を「予約順（追加/解除）」モードにします。</td></tr>
+          <tr><td><code>全曲</code> / <code>All</code></td><td><code>RSV_ALL</code></td><td>全曲を再生順リストへ一括登録します。</td></tr>
+          <tr><td><code>クリア</code> / <code>Clear</code></td><td><code>RSV_CLR</code></td><td>予約リストをクリアします。</td></tr>
+          <tr><td><code>個別設定</code> / <code>TrackCfg</code></td><td><code>PAGE:0</code></td><td><code>Core</code> に0ページ目を要求し、個別設定画面（<code>mode = 4</code>）へ遷移します。</td></tr>
+          <tr><td><code>戻る</code> / <code>Back</code></td><td>UI内遷移（<code>mode = 0</code>）</td><td>メイン画面へ戻ります。</td></tr>
+          <tr><td><code>閉じる</code> / <code>Close</code></td><td>終了</td><td>ダイアログを閉じます。</td></tr>
+        </tbody>
+      </table>
+    </section>
+
+    <section id="trackcfg">
+      <h2>4. 個別設定画面（曲選択・固定配置）<span class="badge badge-all">全利用者</span></h2>
+      <p>
+        曲数差やページ遷移で <code>前頁</code>・<code>次頁</code>・<code>戻る</code>・<code>閉じる</code> の位置がズレないよう、
+        <strong>固定12ボタン配列</strong>と空白スペーサーを使用します。操作ボタンは上段側に寄せ、曲番号と同一行には出しません。
+      </p>
+      <table>
+        <thead>
+          <tr><th>画面上の段</th><th>ボタン構成（日本語 / 英語）</th><th>備考</th></tr>
+        </thead>
+        <tbody>
+          <tr><td>1段目（最上段）</td><td><code>戻る</code> / <code>閉じる</code> / （スペーサー）</td><td>ページが変わっても位置固定</td></tr>
+          <tr><td>2段目</td><td><code>前頁</code> / <code>次頁</code> / （スペーサー）</td><td><code>PAGE:&lt;gPage-1&gt;</code> / <code>PAGE:&lt;gPage+1&gt;</code></td></tr>
+          <tr><td>3段目</td><td><code>4</code> / （スペーサー） / （スペーサー）</td><td>4曲目がある場合のみ有効</td></tr>
+          <tr><td>4段目（最下段）</td><td><code>1</code> / <code>2</code> / <code>3</code></td><td>該当曲が存在しない枠は空白</td></tr>
+        </tbody>
+      </table>
+      <ul>
+        <li><strong>単曲モード時（<code>gPickMode == 0</code>）</strong>: <code>SEL:&lt;idx&gt;</code> を送信し、メイン画面へ戻ります。</li>
+        <li><strong>予約モード時（<code>gPickMode == 1</code>）</strong>: <code>RSV_TOG:&lt;idx&gt;</code> を送信後、同一ページ（<code>PAGE:&lt;gPage&gt;</code>）を再取得して予約番号表示を更新します。</li>
+        <li><strong>空白ボタン押下時</strong>: <code>llStringTrim(msg, STRING_TRIM) == ""</code> を検知し、コマンド送信せず現在画面を再描画します。</li>
+      </ul>
+    </section>
+
+    <section id="settings">
+      <h2>5. 設定画面（10ボタン）<span class="badge badge-owner">オーナー限定</span></h2>
+      <p><code>id == llGetOwner()</code> のみ開く・実行できる管理メニューです。非オーナーが操作した場合は通知メッセージを返します。</p>
+      <table>
+        <thead>
+          <tr><th>ボタン</th><th>送信コマンド / 動作</th><th>機能説明</th></tr>
+        </thead>
+        <tbody>
+          <tr><td><code>通知</code> / <code>Log</code></td><td><code>DBG</code></td><td>デバッグ／ログ通知出力のオン・オフを切り替えます。</td></tr>
+          <tr><td><code>表示</code> / <code>Text</code></td><td><code>TXT</code></td><td>プライム上のホバーテキスト等の表示状態を切り替えます。</td></tr>
+          <tr><td><code>待機-</code> / <code>Wait-</code></td><td><code>WAIT-</code></td><td>キャッシュバッファ待機時間を減らします。</td></tr>
+          <tr><td><code>待機+</code> / <code>Wait+</code></td><td><code>WAIT+</code></td><td>キャッシュバッファ待機時間を増やします。</td></tr>
+          <tr><td><code>範囲-</code> / <code>Range-</code></td><td><code>RAD-</code></td><td>有効範囲（半径）を狭めます。</td></tr>
+          <tr><td><code>範囲+</code> / <code>Range+</code></td><td><code>RAD+</code></td><td>有効範囲（半径）を広げます。</td></tr>
+          <tr><td><code>秒数</code> / <code>Sec</code></td><td>UI内遷移（<code>mode = 3</code>）</td><td><code>llTextBox</code> による区間秒数入力画面を開きます。</td></tr>
+          <tr><td><code>再読込</code> / <code>Reload</code></td><td><code>RELOAD</code></td><td>曲リストや設定を再読み込みします。</td></tr>
+          <tr><td><code>戻る</code> / <code>Back</code></td><td>UI内遷移（<code>mode = 0</code>）</td><td>メイン画面へ戻ります。</td></tr>
+          <tr><td><code>閉じる</code> / <code>Close</code></td><td>終了</td><td>ダイアログを閉じます。</td></tr>
+        </tbody>
+      </table>
+    </section>
+
+    <section id="sec">
+      <h2>6. 秒数入力（llTextBox）<span class="badge badge-owner">オーナー限定</span></h2>
+      <ul>
+        <li><strong>入力対象</strong>: 区間秒数（推奨 <code>2〜30</code> 秒、初期表示 <code>29.5</code>）。</li>
+        <li><strong>送信コマンド</strong>: <code>SEC:&lt;トリム済み入力値&gt;</code> を <code>LINK_CMD</code>（<code>9001</code>）へ送信します。</li>
+        <li><strong>確定後の遷移</strong>: 設定画面（<code>mode = 2</code>）へ戻ります。</li>
+      </ul>
+    </section>
+
+    <section id="internal">
+      <h2>7. 内部連携・ガード・制限仕様</h2>
+      <div class="grid-2">
+        <div class="card">
+          <h4>リンクメッセージチャネル</h4>
+          <ul>
+            <li><code>LINK_CMD = 9001</code>（UI → Core）：起動時 <code>STATUS</code> および各種操作コマンド送信。</li>
+            <li><code>LINK_STATUS = 9002</code>（Core → UI）：シャッフル・リピート・予約順・秒数・曲名を同期。</li>
+            <li><code>LINK_LIST = 9003</code>（Core → UI）：現在ページ・総ページ数・曲名4件を受信し <code>mode = 4</code> を表示。</li>
+          </ul>
+        </div>
+        <div class="card">
+          <h4>安全ガード・ライフサイクル</h4>
+          <ul>
+            <li><code>state_entry</code>: ランダム負チャンネル生成、リスナー登録、<code>STATUS</code> 要求。</li>
+            <li><code>on_rez</code>: <code>llResetScript()</code> で初期化。</li>
+            <li><code>listen</code>: オーナー検証（設定/秒数）、20m距離チェック、空白ボタン再描画。</li>
+          </ul>
+        </div>
+      </div>
+      <div class="note">
+        <strong>補足:</strong> <code>SL_Music_Player_Core</code> 側で独自に受けているコマンドや内部タイマー処理がある場合は、UI側のコマンド表に加えて Core 側の実装仕様もあわせて参照してください。
+      </div>
+    </section>
+
+    <section id="trouble">
+      <h2>8. トラブルシューティング</h2>
+      <div class="warn">
+        <strong>ボタンを押しても状態が変わらない場合:</strong> <code>SL_Music_Player_UI</code> は <code>9001</code> でコマンドを送信するのみです。<code>Core</code> 側が該当コマンド（<code>DBG</code> / <code>TXT</code> / <code>WAIT</code> / <code>RAD</code> / <code>SEC</code> / <code>RELOAD</code> / <code>RSV_TOG</code> 等）に対応しているか確認してください。
+      </div>
+      <ul>
+        <li><strong>設定が開けない</strong>: オーナー以外のUUID（<code>llGetOwner()</code> 不一致）で操作している可能性があります。</li>
+        <li><strong>反応しない</strong>: プライムから20m以上離れているか、<code>閉じる</code> 後にダイアログがタイムアウトしています。再度プライムをタッチしてください。</li>
+        <li><strong>最終ページでボタンがズレる</strong>: 固定12ボタン配列（空白スペーサー付き）が有効か、スクリプトが保存・リセット済みか確認してください。</li>
+      </ul>
+    </section>
+
+    <footer>SL_Music_Player_v0.9 機能取扱説明書（UI仕様準拠）</footer>
+  </div>
+</body>
+</html>
