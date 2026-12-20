@@ -1,29 +1,32 @@
 """Regression model of the LSL scheduler. This is not a Simulator/Viewer test."""
 import re
+import json
 import unittest
 from pathlib import Path
 
-SOURCE = (Path(__file__).resolve().parents[1] / 'SL_Music_Player.lsl').read_text()
-ROWS = re.findall(r'"([^"]+)", (\d+), ([\d.]+), (\d+), ([\d.]+)', SOURCE)
-LEAD = 4.0
-MIN_PLAY = 1.0
-PRELOAD_MARGIN = 2.0
+SOURCE = (Path(__file__).resolve().parents[1] / 'SL_Music_Player.lsl').read_text(encoding='utf-8')
+# The current player uses a common configured duration, not an embedded song table.
+ROWS = json.loads((Path(__file__).parent / 'fixtures' / 'measured_sets_v0.6.0.json').read_text(encoding='utf-8'))['rows']
+LEAD = float(re.search(r'float QUEUE_LEAD = ([\d.]+);', SOURCE)[1])
+MIN_PLAY = float(re.search(r'float QUEUE_MIN_PLAY = ([\d.]+);', SOURCE)[1])
+PRELOAD_MARGIN = 1.2
 
 def model(durations, stall=None, first=0):
     """Ideal one-slot viewer, plus timer/preload delays. Return starts and requests."""
     count = len(durations)
+    seconds = durations[0]  # Like gSeconds: final real clip may be shorter.
     current = first
     preloaded = min(count - 1, current + 2)
     queued = -1
     start = 0.0
-    end = durations[current]
-    actual_end = end
+    end = seconds
+    actual_end = durations[current]
     actual_pending = None
     active = True
     starts = [(first, 0.0)]
     requests = [first]
     preload_requests = list(range(first, preloaded + 1))
-    t = 0.25
+    t = 0.10
     late = 0
     stalled = False
 
@@ -71,23 +74,24 @@ def model(durations, stall=None, first=0):
                 issue(nxt, t)
                 boundary = t
                 late += 1
+            if t >= boundary + seconds:
+                boundary = t
             current += 1
             start = boundary
-            end = boundary + durations[current]
+            end = boundary + seconds
             queued = -1
         elif current == count - 1 and t >= end + 1.0:
             viewer_advance(t + sum(durations))
             break
-        elif current + 1 < count and preloaded < current + 1 and end - t > 1.0:
-            preload()
-            t += 1.0
-        elif current + 1 < count and queued == -1 and t >= start + MIN_PLAY and end-t <= LEAD:
+        elif (current + 1 < count and queued == -1 and t >= start + MIN_PLAY
+              and (seconds < 3.0 or (end-t <= LEAD and t >= start + seconds * 0.5))):
             issue(current + 1, t)
         elif (preloaded < count - 1 and preloaded < current + 2
-              and end-t > PRELOAD_MARGIN and (queued != -1 or end-t > LEAD + 1.25)):
+              and end-t > PRELOAD_MARGIN
+              and (queued != -1 or end-t > LEAD + 1.25 or t + 1.25 < start + seconds * 0.5)):
             preload()
             t += 1.0
-        t += 0.25
+        t += 0.10
     else:
         raise AssertionError("scheduler never finished")
     assert requests == list(range(first, count)), requests
@@ -111,7 +115,7 @@ class QueueModelTests(unittest.TestCase):
         self.assertEqual(late, 0)
         self.assertEqual([t for _, t in starts], [0, 5, 10, 15, 20])
     def test_late_timer(self):
-        starts, late = model([10.0, 10.0, 2.0], stall=(5.0, 7.0))
+        starts, late = model([10.0, 10.0, 2.0], stall=(2.0, 12.0))
         self.assertGreater(late, 0)
         self.assertEqual(len(starts), 3)
     def test_resume(self):

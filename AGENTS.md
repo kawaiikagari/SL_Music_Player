@@ -7,8 +7,8 @@
 - バージョンを更新した場合は本体・README・CHANGELOGの表記をそろえ、新しいタグを作成する。既存タグの付け替えや履歴の書き換えは行わない。
 - 文書整理・保存作業だけでプレーヤーのバージョンを上げない。
 - v0.1.0〜v0.5.0-beta.1 は保存済み原本から再構成した履歴。実際の当初の開発日時とGit登録日時を混同しない。
-- モデル試験は `python -X utf8 tests/test_queue_model.py`。モデル合格とSecond Life実機でのコンパイル・連続再生成功を区別する。
-- 現在の最新版は v0.6.0-beta.1。Second Life実機検証前のベータ版として扱う。
+- モデル試験は `python -X utf8 tests/test_queue_model.py` と `node tests/test_setlist_model.cjs`。モデル合格とSecond Life実機でのコンパイル・連続再生成功を区別する。
+- 現在の最新版は v0.8.0-beta.3。Second Life実機検証前のベータ版として扱う。
 - Google Driveへの転送とGitHubへのアップロード・公開は禁止。新しい明示的な指示なしに外部転送しない。
 - 音源は別管理。履歴を含まないLSL単体での納品だけで完了扱いにしない。
 
