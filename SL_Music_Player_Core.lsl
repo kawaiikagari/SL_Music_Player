@@ -1,4 +1,4 @@
-// SL_Music_Player_Core | Version: v0.9.0-beta.13
+// SL_Music_Player_Core | Version: v0.9.8
 // Put together with sounds in the root prim.
 
 float gSeconds = 29.5;
@@ -11,9 +11,9 @@ float QUEUE_MIN_PLAY = 0.25;
 float QUEUE_FLAG_WAIT = 0.75;
 float FINISH_GRACE = 1.0;
 
-integer gTestMode = FALSE;
 float OPERATOR_LIMIT = 20.0;
 key gOperator = NULL_KEY;
+key gPendingPlay = NULL_KEY;
 integer PRELOAD_AHEAD = 2;
 integer MAX_SOUNDS = 120;
 integer MAX_TRACKS = 20;
@@ -43,7 +43,9 @@ integer gPreloadedThrough = -1;
 integer gRepeat = 0;
 integer gRandom = 0;
 float gVolume = 1.0;
-float gRadius = 25.0;
+float gRadius = 0.0; // Zero disables the prim's hard sound cutoff.
+integer gQueuedGainChanged;
+float gMissingSince = -1.0;
 integer gHover = TRUE;
 integer gReady = FALSE;
 integer gScanAt = 0;
@@ -151,6 +153,22 @@ saveCfg()
     llLinksetDataWrite(CFG_KEY, (string)gRandom + "|" + (string)gRepeat + "|" + (string)llRound(gVolume * 100.0) + "|" + (string)llRound(gRadius) + "|" + (string)llRound(gCacheWait) + "|" + (string)gHover);
 }
 
+integer canRandomize()
+{
+    if (!gReady) return FALSE;
+    if (gSetList != "") return llStringLength(gSetList) >= 3;
+    return trackCount() >= 3;
+}
+
+clearUnavailableRandom()
+{
+    if (gRandom && !canRandomize())
+    {
+        gRandom = FALSE;
+        saveCfg();
+    }
+}
+
 // Only the active index is published. Each song is stored independently.
 integer saveSetList(string refs)
 {
@@ -188,19 +206,30 @@ restoreSelection()
     }
 }
 
-pushStatus(integer force)
+sendStatus(integer force, key reply)
 {
     string title = "音源なし / No sounds";
     if (!gReady) title = "読込中 / Loading";
     else if (trackCount() > 0) title = llGetSubString(trackTitle(gSelected), 0, 19);
-    string sig = (string)gReady + "|" + (string)trackCount() + "|" + (string)gPhase + "|" + (string)gClip + "|" + gSetList + "|" + (string)gRandom + "|" + (string)gRepeat + "|" + (string)llRound(gVolume * 100.0) + "|" + title;
+    integer playback = gPhase;
+    if (gPaused) playback = -1;
+    integer randomAvailable = canRandomize();
+    integer randomSetting = gRandom && randomAvailable;
+    string sig = (string)gReady + "|" + (string)trackCount() + "|" + (string)playback + "|" + (string)gClip + "|" + gSetList + "|" + (string)randomSetting + "|" + (string)gRepeat + "|" + (string)llRound(gVolume * 100.0) + "|" + title;
     if (!force && sig == gLastSig) return;
     gLastSig = sig;
+    string cutoff = "off";
+    if (gRadius > 0.0) cutoff = (string)llRound(gRadius) + "m";
     if (gHover)
-        llSetText(title + "\nP" + (string)gPhase + " C" + (string)(gClip + 1) + " V" + (string)llRound(gVolume * 100.0) + "% R" + (string)llRound(gRadius) + "m", <0.9, 0.85, 0.65>, 1.0);
+        llSetText(title + "\nP" + (string)gPhase + " C" + (string)(gClip + 1) + " V" + (string)llRound(gVolume * 100.0) + "% R:" + cutoff, <0.9, 0.85, 0.65>, 1.0);
     else
         llSetText("", ZERO_VECTOR, 0.0);
-    llMessageLinked(LINK_THIS, LINK_STATUS, (string)gReady + "|" + (string)trackCount() + "|" + (string)gRandom + "|" + (string)gRepeat + "|" + (string)llRound(gVolume * 100.0) + "|" + gSetList + "|" + (string)llRound(gCacheWait) + "|" + (string)gSeconds + "|" + llStringToBase64(title), NULL_KEY);
+    llMessageLinked(LINK_THIS, LINK_STATUS, (string)gReady + "|" + (string)trackCount() + "|" + (string)randomSetting + "|" + (string)gRepeat + "|" + (string)llRound(gVolume * 100.0) + "|" + gSetList + "|" + (string)llRound(gCacheWait) + "|" + (string)gSeconds + "|" + llStringToBase64(title) + "|" + (string)llRound(gRadius) + "|" + (string)playback + "|" + (string)randomAvailable, reply);
+}
+
+pushStatus(integer force)
+{
+    sendStatus(force, NULL_KEY);
 }
 
 sendPage(integer page, key av)
@@ -230,14 +259,21 @@ integer operatorNearby(key av)
 {
     if (av == NULL_KEY) return FALSE;
     list d = llGetObjectDetails(av, [OBJECT_POS]);
-    if (llGetListLength(d) != 1) return FALSE;
-    if (llGetAgentSize(av) == ZERO_VECTOR) return FALSE;
+    if (llGetListLength(d) != 1 || llGetAgentSize(av) == ZERO_VECTOR)
+    {
+        if (gMissingSince < 0.0) gMissingSince = llGetTime();
+        return llGetTime() - gMissingSince < 2.0;
+    }
+    gMissingSince = -1.0;
     return llVecDist(llGetPos(), llList2Vector(d, 0)) < OPERATOR_LIMIT;
 }
 
 clearPlayback(integer rewind)
 {
+    gPendingPlay = NULL_KEY;
     gPhase = 0;
+    gMissingSince = -1.0;
+    gQueuedGainChanged = FALSE;
     gPaused = FALSE;
     gQueuedClip = -1;
     gPreloadedThrough = -1;
@@ -328,12 +364,38 @@ startSet(string refs, key av)
 {
     if (refs == "" || !gReady) return;
     if (refs != gSetList) { if (!saveSetList(refs)) return; }
-    if (!applyOrder(makeOrder(gSetList,gRandom,-1))) return;
-    gRunRandom = gRandom;
+    integer runRandom = gRandom && canRandomize();
+    if (!applyOrder(makeOrder(gSetList,runRandom,-1))) return;
+    clearUnavailableRandom();
+    gRunRandom = runRandom;
     gRunPos = 0;
     gOperator = av;
     integer first = llSubStringIndex(IDS, llGetSubString(gOrder, 0, 0));
     if (first >= 0) prepareSong(first, 0);
+}
+
+requestPlay(key av)
+{
+    if (!gReady)
+    {
+        gPendingPlay = av;
+        llRegionSayTo(av, 0, "読込完了後に再生します / Play after loading");
+        return;
+    }
+    if (!trackCount())
+    {
+        llRegionSayTo(av, 0, "再生可能な音源がありません。曲名_000 などの連番を確認してください。 / No valid tracks.");
+        return;
+    }
+    if (gPhase != 0) return;
+    if (!operatorNearby(av))
+    {
+        llRegionSayTo(av, 0, "20m未満で操作してください / Move closer than 20m.");
+        return;
+    }
+    if (gPaused) { gOperator = av; prepareSong(gSelected, gClip); }
+    else if (gSetList != "") startSet(gSetList, av);
+    else startSet(allRefs(), av);
 }
 
 beginScan()
@@ -446,12 +508,34 @@ clearPlayerData()
     }
 }
 
+integer playClip(integer index)
+{
+    string name = clipName(index);
+    if (name != "")
+    {
+        llPlaySound(name, gVolume);
+        return TRUE;
+    }
+
+    llOwnerSay("Missing sound: " + trackTitle(gSelected) + " / part " + (string)(index + trackFirst(gSelected)) + ". Rescanning.");
+    gRestore = TRUE;
+    stopAudio(TRUE);
+    beginScan();
+    pushStatus(TRUE);
+    return FALSE;
+}
+
+preload(string name)
+{
+    if (name != "") llPreloadSound(name);
+}
+
 default
 {
     state_entry()
     {
         llSetMemoryLimit(65536);
-        llOwnerSay("Core beta.13 boot free=" + (string)llGetFreeMemory());
+        llOwnerSay("Core v0.9.8 boot free=" + (string)llGetFreeMemory());
         clearPlayerData();
         llLinksetDataDelete(CFG_KEY);
         integer i;
@@ -465,7 +549,7 @@ default
         llSetSoundRadius(gRadius);
         beginScan();
         pushStatus(TRUE);
-        llOwnerSay("core free=" + (string)llGetFreeMemory() + " vol=" + (string)llRound(gVolume * 100.0) + "% rad=" + (string)llRound(gRadius) + "m");
+        llOwnerSay("core free=" + (string)llGetFreeMemory() + " vol=" + (string)llRound(gVolume * 100.0) + "%");
         llSetTimerEvent(0.25);
     }
 
@@ -474,25 +558,72 @@ default
     changed(integer c)
     {
         if (c & CHANGED_OWNER) { stopAudio(TRUE); llResetScript(); return; }
+        if (c & CHANGED_LINK) llSetSoundRadius(gRadius);
         if (c & CHANGED_INVENTORY) { gRestore = TRUE; stopAudio(TRUE); beginScan(); pushStatus(TRUE); }
     }
 
     link_message(integer sender, integer num, string str, key id)
     {
         if (num != LINK_CMD) return;
-        if (str == "STATUS") { pushStatus(TRUE); return; }
+        if (str == "STATUS") { sendStatus(TRUE, id); return; }
+        if (str == "REP")
+        {
+            gRepeat = (gRepeat + 1) % 3;
+            saveCfg();
+            sendStatus(TRUE, id);
+            return;
+        }
+        if (str == "RAND")
+        {
+            if (canRandomize())
+            {
+                gRandom = !gRandom;
+                saveCfg();
+            }
+            sendStatus(TRUE, id);
+            return;
+        }
         if (llGetSubString(str, 0, 4) == "PAGE:") { sendPage((integer)llGetSubString(str, 5, -1), id); return; }
+        if (str == "RAD-" || str == "RAD+" || str == "VOL-" || str == "VOL+")
+        {
+            integer volumeCommand = str == "VOL-" || str == "VOL+";
+            if (!volumeCommand && id != llGetOwner()) return;
+            if (str == "VOL-") gVolume = (float)llRound(gVolume * 10.0 - 1.0) / 10.0;
+            if (str == "VOL+") gVolume = (float)llRound(gVolume * 10.0 + 1.0) / 10.0;
+            if (gVolume < 0.1) gVolume = 0.1;
+            if (gVolume > 1.0) gVolume = 1.0;
+            if (str == "RAD-")
+            {
+                if (gRadius == 0.0) gRadius = 100.0;
+                else if (gRadius > 20.0) gRadius -= 5.0;
+            }
+            if (str == "RAD+" && gRadius > 0.0)
+            {
+                gRadius += 5.0;
+                if (gRadius > 100.0) gRadius = 0.0;
+            }
+            if (!volumeCommand) llSetSoundRadius(gRadius);
+            if (volumeCommand && gPhase == 3)
+            {
+                llAdjustSoundVolume(gVolume);
+                gQueuedGainChanged = gQueuedClip >= 0;
+            }
+            saveCfg();
+            sendStatus(TRUE, id);
+            return;
+        }
         if (str == "RELOAD") { gRestore = TRUE; stopAudio(TRUE); beginScan(); pushStatus(TRUE); return; }
         if (str == "STOP") { stopAudio(TRUE); pushStatus(TRUE); return; }
-        if (str == "PAUSE") { if (gPhase > 0) { stopAudio(FALSE); gPaused = TRUE; pushStatus(TRUE); } return; }
-        if (str == "PLAY" || str == "PLAY_RSV")
+        if (str == "PAUSE")
         {
-            if (gPhase == 0 && gReady && trackCount() > 0)
-            {
-                if (gPaused && str == "PLAY") { gOperator = id; prepareSong(gSelected, gClip); }
-                else if (gSetList != "") startSet(gSetList, id);
-                else if (str == "PLAY") startSet(allRefs(), id);
-            }
+            gPendingPlay = NULL_KEY;
+            if (gPhase > 0) { stopAudio(FALSE); gPaused = TRUE; pushStatus(TRUE); }
+            return;
+        }
+        if (str == "PLAY") { requestPlay(id); return; }
+        if (str == "PLAY_RSV")
+        {
+            if (gPhase == 0 && gReady && gSetList != "") startSet(gSetList, id);
             return;
         }
         if (str == "PLAY_ALL")
@@ -559,16 +690,9 @@ default
             }
             return;
         }
-        if (str == "VOL-") { gVolume -= 0.1; if (gVolume < 0.1) gVolume = 0.1; if (gPhase == 3) llAdjustSoundVolume(gVolume); saveCfg(); pushStatus(TRUE); return; }
-        if (str == "VOL+") { gVolume += 0.1; if (gVolume > 1.0) gVolume = 1.0; if (gPhase == 3) llAdjustSoundVolume(gVolume); saveCfg(); pushStatus(TRUE); return; }
-        if (str == "RAND") { gRandom = !gRandom; saveCfg(); pushStatus(TRUE); return; }
-        if (str == "REP") { gRepeat = (gRepeat + 1) % 3; saveCfg(); pushStatus(TRUE); return; }
-        if (str == "RAD-") { gRadius -= 5.0; if (gRadius < 20.0) gRadius = 20.0; llSetSoundRadius(gRadius); saveCfg(); pushStatus(TRUE); return; }
-        if (str == "RAD+") { gRadius += 5.0; if (gRadius > 100.0) gRadius = 100.0; llSetSoundRadius(gRadius); saveCfg(); pushStatus(TRUE); return; }
         if (str == "WAIT-") { gCacheWait -= 1.0; if (gCacheWait < 1.0) gCacheWait = 1.0; saveCfg(); pushStatus(TRUE); return; }
         if (str == "WAIT+") { gCacheWait += 1.0; if (gCacheWait > 20.0) gCacheWait = 20.0; saveCfg(); pushStatus(TRUE); return; }
         if (str == "TXT") { gHover = !gHover; saveCfg(); pushStatus(TRUE); return; }
-        if (str == "DBG") { gTestMode = !gTestMode; pushStatus(TRUE); return; }
         if (llGetSubString(str, 0, 3) == "SEC:")
         {
             float s = (float)llGetSubString(str, 4, -1);
@@ -591,8 +715,15 @@ default
             {
                 gReady = TRUE;
                 if (gRestore) restoreSelection();
+                if (trackCount() < 3) clearUnavailableRandom();
                 gRestore = FALSE;
                 pushStatus(TRUE);
+                if (gPendingPlay != NULL_KEY)
+                {
+                    key av = gPendingPlay;
+                    gPendingPlay = NULL_KEY;
+                    requestPlay(av);
+                }
             }
             return;
         }
@@ -605,7 +736,7 @@ default
         {
             if (gWarmIndex < gWarmEnd)
             {
-                llPreloadSound(clipName(gWarmIndex));
+                preload(clipName(gWarmIndex));
                 ++gWarmIndex;
                 gPreloadedThrough = gWarmIndex - 1;
                 if (gWarmIndex == gWarmEnd) gWarmUntil = now + gCacheWait;
@@ -613,7 +744,8 @@ default
                 return;
             }
             if (now < gWarmUntil) return;
-            llSetSoundQueueing(TRUE);
+            llSetSoundRadius(gRadius);
+            llSetSoundQueueing(gClip + 1 < count);
             gBeginAt = now + QUEUE_FLAG_WAIT;
             gPhase = 2;
             return;
@@ -621,7 +753,7 @@ default
         if (gPhase == 2 && now >= gBeginAt)
         {
             gPhase = 3;
-            llPlaySound(clipName(gClip), gVolume);
+            if (!playClip(gClip)) return;
             gClipStart = now;
             gClipEnd = gClipStart + gSeconds;
             gQueuedClip = -1;
@@ -632,7 +764,11 @@ default
         if (now >= gClipEnd && gClip + 1 < count)
         {
             integer next = gClip + 1;
-            if (gQueuedClip == -1) { llPlaySound(clipName(next), gVolume); gQueuedClip = next; }
+            if (gQueuedClip == -1)
+            {
+                if (!playClip(next)) return;
+            }
+            if (gQueuedGainChanged) { llAdjustSoundVolume(gVolume); gQueuedGainChanged = FALSE; }
             ++gClip;
             gClipStart = now;
             gClipEnd = gClipStart + gSeconds;
@@ -661,7 +797,7 @@ default
         }
         if (gClip + 1 < count && gQueuedClip == -1 && now >= gClipStart + QUEUE_MIN_PLAY && gClipEnd - now <= QUEUE_LEAD)
         {
-            llPlaySound(clipName(gClip + 1), gVolume);
+            if (!playClip(gClip + 1)) return;
             gQueuedClip = gClip + 1;
             return;
         }
@@ -669,7 +805,7 @@ default
         {
             integer nx = gPreloadedThrough + 1;
             if (nx <= gClip) nx = gClip + 1;
-            if (nx < count) { llPreloadSound(clipName(nx)); gPreloadedThrough = nx; }
+            if (nx < count) { preload(clipName(nx)); gPreloadedThrough = nx; }
             return;
         }
         integer slots = PRELOAD_AHEAD - (count - gClip - 1);
@@ -680,7 +816,7 @@ default
             if (t != gLookTrack) { gLookTrack = t; gLookParts = 0; }
             if (gLookParts < slots && gLookParts < trackParts(t))
             {
-                llPreloadSound(partName(t,gLookParts + trackFirst(t)));
+                preload(partName(t,gLookParts + trackFirst(t)));
                 ++gLookParts;
             }
         }

@@ -55,7 +55,134 @@ class Pair:
         await self.drain()
 
 
+async def individual_repeat(lang):
+    w = Pair(['Alpha_000', 'Beta_000', 'Beta_001', 'Gamma_000'], lang)
+    core = w.core.script
+    jp = lang == 'ja'
+    await w.start()
+    await w.ready()
+    await w.ui.click()
+    await w.drain()
+    random = '🔀ランダム' if jp else '🔀 Random'
+    unavailable = '— ランダム' if jp else '— Random'
+    repeat = '🔁 リピート' if jp else '🔁 Repeat'
+    await w.button(random)
+    assert core.gRandom and random in w.ui.dialogs[-1][1]
+    await w.button(random)
+    assert not core.gRandom and random not in w.ui.dialogs[-1][1]
+    await w.button(random)
+    assert core.gRandom
+    await w.button(repeat)
+    assert core.gRepeat == 1
+    assert ('🔂一曲' if jp else '🔂 1-Track') in w.ui.dialogs[-1][1]
+    await w.button('📋 リスト・取説' if jp else '📋 List & Guide')
+    await w.button('🎵 単曲' if jp else '🎵 Single')
+    await w.button('個別設定' if jp else 'TrackCfg')
+    await w.button('2')
+    assert core.gSetList == 'B' and not core.gRandom and not core.gRunRandom
+    assert w.ui.dialogs[-1][2][10] == unavailable
+    await w.button(unavailable)
+    assert not core.gRandom and w.ui.dialogs[-1][2][10] == unavailable
+
+    for _ in range(325):
+        await w.tick()
+        if len(w.core.played) >= 3:
+            break
+    assert w.core.played == ['Beta_000', 'Beta_001', 'Beta_000']
+    assert core.gSelected == 1 and core.gOrder == 'B'
+
+    await w.button(repeat)
+    assert ('🔁全曲' if jp else '🔁 All') in w.ui.dialogs[-1][1]
+    for _ in range(325):
+        await w.tick()
+        if len(w.core.played) >= 5:
+            break
+    assert w.core.played == ['Beta_000', 'Beta_001', 'Beta_000', 'Beta_001', 'Beta_000']
+
+    await w.button(repeat)
+    assert ('リピート: オフ' if jp else 'Repeat: Off') in w.ui.dialogs[-1][1]
+    for _ in range(325):
+        await w.tick()
+        if core.gPhase == 0:
+            break
+    assert core.gPhase == 0 and len(w.core.played) == 6
+    await w.button('📋 リスト・取説' if jp else '📋 List & Guide')
+    await w.button('📋 予約' if jp else '📋 Queue')
+    await w.button('個別設定' if jp else 'TrackCfg')
+    await w.button('1')
+    await w.button('戻る' if jp else 'Back')
+    await w.button('戻る' if jp else 'Back')
+    assert core.gSetList == 'BA' and not core.gRandom
+    assert w.ui.dialogs[-1][2][10] == unavailable
+    await w.button('📋 リスト・取説' if jp else '📋 List & Guide')
+    await w.button('個別設定' if jp else 'TrackCfg')
+    await w.button('3')
+    await w.button('戻る' if jp else 'Back')
+    await w.button('戻る' if jp else 'Back')
+    assert core.gSetList == 'BAC' and not core.gRandom
+    assert w.ui.dialogs[-1][2][10] == random
+    await w.button(random)
+    assert core.gRandom and random in w.ui.dialogs[-1][1]
+
+
+async def reserved_random(lang):
+    w = Pair(['A_000', 'B_000', 'C_000', 'D_000'], lang)
+    jp = lang == 'ja'
+    random = '🔀ランダム' if jp else '🔀 Random'
+    menus = '📋 リスト・取説' if jp else '📋 List & Guide'
+    tracks = '個別設定' if jp else 'TrackCfg'
+    back = '戻る' if jp else 'Back'
+    await w.start()
+    await w.ready()
+    await w.ui.click()
+    await w.drain()
+    await w.button(random)
+    await w.button(menus)
+    await w.button('📋 予約' if jp else '📋 Queue')
+    await w.button(tracks)
+    await w.button('1')
+    await w.button(back)
+    await w.button(back)
+    assert w.ui.dialogs[-1][2][10] == ('— ランダム' if jp else '— Random')
+    assert random not in w.ui.dialogs[-1][1]
+    await w.button(menus)
+    await w.button(tracks)
+    await w.button('3')
+    await w.button(back)
+    await w.button(back)
+    assert w.core.script.gSetList == 'AC'
+    assert w.ui.dialogs[-1][2][10] == ('— ランダム' if jp else '— Random')
+    await w.button(menus)
+    await w.button(tracks)
+    await w.button('4')
+    await w.button(back)
+    await w.button(back)
+    assert w.core.script.gSetList == 'ACD'
+    assert random in w.ui.dialogs[-1][1], w.ui.dialogs[-1][1]
+    await w.button('⏯️')
+    assert w.core.script.gOrder == 'CDA'
+    for _ in range(450):
+        await w.tick()
+        if w.core.played and w.core.script.gPhase == 0:
+            break
+    assert w.core.played == ['C_000', 'D_000', 'A_000']
+    assert w.core.script.gSetList == 'ACD'
+
+    await w.button(menus)
+    await w.button(tracks)
+    await w.button('4')
+    await w.button(back)
+    await w.button(back)
+    assert w.core.script.gSetList == 'AC' and w.core.script.gRandom
+    await w.button('⏯️')
+    assert w.core.script.gOrder == 'AC'
+    assert not w.core.script.gRandom and not w.core.script.gRunRandom
+
+
 async def tests():
+    for lang in ('ja', 'en'):
+        await individual_repeat(lang)
+        await reserved_random(lang)
     titles = ['NONE','曲|02'] + [f'Track{i}' for i in range(2,20)]
     sounds = [f'{title}_{p:03d}.WaV' for title in titles for p in range(6)]
     # Two independent regressions in the original files.
@@ -70,14 +197,38 @@ async def tests():
         assert w.core.data == {'Other.setting':'keep'} and not w.reads
         await w.ui.click()
         await w.drain()
-        await w.button('リスト' if lang == 'ja' else 'List')
-        await w.button('単曲' if lang == 'ja' else 'Single')
+        jp = lang == 'ja'
+        transport = ['⏹️', '⏸️', '⏯️', '⏮️', '⏭️']
+        main = transport + (['📋 リスト・取説', '🔉 音量-', '🔊 音量+', '⚙️ 設定', '🔁 リピート', '— ランダム', '閉じる']
+                            if jp else ['📋 List & Guide', '🔉 Vol-', '🔊 Vol+', '⚙️ Settings', '🔁 Repeat', '— Random', 'Close'])
+        settings = (['再読込', '範囲-', '範囲+', '秒数', '待機-', '待機+', '表示', '戻る', '閉じる']
+                    if jp else ['Reload', 'Range-', 'Range+', 'Sec', 'Wait-', 'Wait+', 'Text', 'Back', 'Close'])
+        assert w.ui.dialogs[-1][1].splitlines()[0] == '⏳ ' + w.ui.script.gInfo
+        assert w.ui.dialogs[-1][2] == main
+        assert '🔀' not in w.ui.dialogs[-1][1]
+        await w.button(main[8])
+        assert w.ui.dialogs[-1][2] == settings
+        await w.button(settings[7])
+        assert w.ui.dialogs[-1][2] == main
+        urls = []
+        w.ui.script.builtin_funcs['llLoadURL'] = lambda avatar, message, url: urls.append((avatar, message, url))
+        await w.button(main[5])
+        assert w.ui.dialogs[-1][2] == (['個別設定', '🎵 単曲', '📋 予約', '全曲', 'クリア', '戻る', '閉じる', '📖 取説']
+                                      if jp else ['TrackCfg', '🎵 Single', '📋 Queue', 'All', 'Clear', 'Back', 'Close', '📖 Guide'])
+        await w.button('📖 取説' if jp else '📖 Guide')
+        prompt = 'SL Music Playerの取扱説明書を開きますか？' if jp else 'Open the SL Music Player user guide?'
+        assert urls == [(OWNER, prompt, 'https://kawaiikagari.github.io/SL_Music_Player/')]
+        assert w.core.script.gPhase == 0 and w.ui.script.gMode == 1
+        await w.button('🎵 単曲' if jp else '🎵 Single')
         await w.button('個別設定' if lang == 'ja' else 'TrackCfg')
         await w.ready()
         assert len(w.core.script.gCatalog) == 20
         assert not w.reads
         assert w.ui.script.gPages == 5 and w.ui.script.gNames[:2] == titles[:2]
         assert w.ui.script.gSetList == ''
+        assert w.ui.dialogs[-1][2] == ['1', '2', '3', '4', ' ', '  ',
+                                       '前頁' if jp else 'PrevPg', '次頁' if jp else 'NextPg', '   ',
+                                       '戻る' if jp else 'Back', '閉じる' if jp else 'Close', '    ']
         await w.button('2')
         assert w.core.script.gSelected == 1 and w.core.script.gPhase == 1
         assert '01|曲|02|005' in w.core.data.values()
@@ -86,8 +237,21 @@ async def tests():
             if w.core.played: break
         assert w.core.played == ['曲|02_000.WaV']
         assert w.ui.script.gInfo == '曲|02'
-        await w.button('停止' if lang == 'ja' else 'Stop')
+        await w.ui.click()
+        await w.drain()
+        assert w.ui.dialogs[-1][1].startswith('▶️ 曲|02')
+        await w.button(main[1])
+        assert w.core.script.gPaused
+        assert w.ui.dialogs[-1][1].startswith('⏸️ 曲|02')
+        await w.button(main[2])
+        assert w.ui.dialogs[-1][1].startswith('⏳ 曲|02')
+        for _ in range(50):
+            await w.tick()
+            if len(w.core.played) == 2: break
+        assert w.core.played == ['曲|02_000.WaV', '曲|02_000.WaV']
+        await w.button(main[0])
         assert w.core.script.gPhase == 0
+        assert w.ui.dialogs[-1][1].startswith('⏹️ 曲|02')
     w = Pair(['Bad_000','Bad_002','Valid_001.WAV'] + [f'S{i}_000' for i in range(21)])
     await w.start()
     await w.ready()
@@ -118,6 +282,6 @@ async def tests():
     w.core.fail = True
     assert not await w.core.script.saveSetList('CA')
     assert w.core.script.gSetList == 'B'
-    print('Original scan failures reproduced. Repaired Core/UI passed bilingual startup, 20 tracks / 120 clips, deferred pages, selection, sound calls, stop, and invalid/extra track checks.')
+    print('Original scan failures reproduced. v0.9.8 Core and UI passed bilingual menu layout, startup, 20 tracks / 120 clips, deferred pages, selection, sound calls, stop, and invalid/extra track checks.')
 
 asyncio.run(tests())

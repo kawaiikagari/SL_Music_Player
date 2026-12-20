@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>SL_Music_Player_v0.9 取扱説明書</title>
+  <title>SL_Music_Player v0.9.8 取扱説明書</title>
   <style>
     :root {
       --bg: #f8fafc;
@@ -123,7 +123,7 @@
   <header>
     <div class="header-inner">
       <div>
-        <h1 data-i18n="title">SL_Music_Player_v0.9 取扱説明書</h1>
+        <h1 data-i18n="title">SL_Music_Player v0.9.8 取扱説明書</h1>
         <p data-i18n="subtitle">かんたん操作ガイド（ユーザー向け／オーナー向け）</p>
       </div>
       <div class="lang-switch" role="group" aria-label="Language selection">
@@ -140,14 +140,15 @@
     <section>
       <h2 data-i18n="u1_h">1. 基本の使い方</h2>
       <ul>
-        <li data-i18n="u1_1">プレーヤーをタッチすると操作メニューが開きます。</li>
+        <li data-i18n="u1_1">本体にタッチし、⏯️ を押すと再生します。読込中に押した場合は、読み込み完了後に再生します。</li>
         <li data-i18n="u1_2">メニューの言語は、あなたのビューア設定に合わせて日本語または英語で表示されます。</li>
-        <li data-i18n="u1_3">プレーヤーから約20m以内で操作できます。</li>
+        <li data-i18n="u1_3">本体から20m未満で操作します。再生を始めた人が20m以上離れると停止します。</li>
       </ul>
     </section>
 
     <section>
       <h2 data-i18n="u2_h">2. メイン画面でできること</h2>
+      <p data-i18n="u2_status">曲名の横に ⏳ 読込・準備中、▶️ 再生中、⏸️ 一時停止、⏹️ 停止を表示します。</p>
       <table>
         <thead>
           <tr>
@@ -156,15 +157,15 @@
           </tr>
         </thead>
         <tbody>
-          <tr><td><span class="btn-pill">再生 / Play</span></td><td data-i18n="m_play">音楽を再生します。</td></tr>
-          <tr><td><span class="btn-pill">一時停止 / Pause</span></td><td data-i18n="m_pause">再生をとめます（あとから続きへ）。</td></tr>
-          <tr><td><span class="btn-pill">停止 / Stop</span></td><td data-i18n="m_stop">再生を完全に止めます。</td></tr>
-          <tr><td><span class="btn-pill">前へ / Prev</span>・<span class="btn-pill">次へ / Next</span></td><td data-i18n="m_nav">前の曲・次の曲に切り替えます。</td></tr>
-          <tr><td><span class="btn-pill">音量- / Vol-</span>・<span class="btn-pill">音量+ / Vol+</span></td><td data-i18n="m_vol">音量を下げたり上げたりします。</td></tr>
-          <tr><td><span class="btn-pill">リピート / Repeat</span></td><td data-i18n="m_rep">繰り返し再生を切り替えます（オフ／1曲／全曲）。</td></tr>
-          <tr><td><span class="btn-pill">シャッフル / Shuffle</span></td><td data-i18n="m_shuf">ランダム再生のオン・オフを切り替えます。</td></tr>
-          <tr><td><span class="btn-pill">リスト / List</span></td><td data-i18n="m_list">曲の選び方や再生順を決める画面を開きます。</td></tr>
-          <tr><td><span class="btn-pill">設定 / Settings</span></td><td data-i18n="m_set">オーナー専用の調整画面を開きます。</td></tr>
+          <tr><td><span class="btn-pill">⏯️ 再生 / Play</span></td><td data-i18n="m_play">選んだセットリストを再生します。選曲していなければ全曲を再生します。</td></tr>
+          <tr><td><span class="btn-pill">⏸️ 一時停止 / Pause</span></td><td data-i18n="m_pause">一時停止します。⏯️ で一時停止したパートの先頭から再開します。</td></tr>
+          <tr><td><span class="btn-pill">⏹️ 停止 / Stop</span></td><td data-i18n="m_stop">再生を停止します。次の再生はセットリストの先頭から始まります。</td></tr>
+          <tr><td><span class="btn-pill">⏮️ 前へ / Prev</span>・<span class="btn-pill">⏭️ 次へ / Next</span></td><td data-i18n="m_nav">前の曲・次の曲に切り替えます。</td></tr>
+          <tr><td><span class="btn-pill">🔉 音量- / Vol-</span>・<span class="btn-pill">🔊 音量+ / Vol+</span></td><td data-i18n="m_vol">音量を下げたり上げたりします。</td></tr>
+          <tr><td><span class="btn-pill">🔁 リピート / Repeat</span></td><td data-i18n="m_rep">オフ → 🔂一曲 → 🔁全曲の順に切り替えます。🔂一曲は現在の曲、🔁全曲は選んだセットリストを繰り返します。</td></tr>
+          <tr><td><span class="btn-pill">🔀ランダム / 🔀 Random</span></td><td data-i18n="m_shuf">3曲以上あるときに順次と🔀ランダムを切り替えます。1〜2曲では「— ランダム」と表示し、そのまま再生を始めるとランダムを解除します。</td></tr>
+          <tr><td><span class="btn-pill">📋 リスト・取説 / List &amp; Guide</span></td><td data-i18n="m_list">曲の選択、再生順、取説の入口を開きます。</td></tr>
+          <tr><td><span class="btn-pill">⚙️ 設定 / Settings</span></td><td data-i18n="m_set">オーナー専用の調整画面を開きます。</td></tr>
           <tr><td><span class="btn-pill">閉じる / Close</span></td><td data-i18n="m_close">メニューを閉じます。</td></tr>
         </tbody>
       </table>
@@ -173,10 +174,11 @@
     <section>
       <h2 data-i18n="u3_h">3. リスト画面と曲選び</h2>
       <ul>
-        <li data-i18n="u3_1">単曲 / Single: 選んだ曲だけを再生するモードにします。</li>
-        <li data-i18n="u3_2">予約 / Queue: 再生したい順番に曲を追加・解除するモードにします。</li>
-        <li data-i18n="u3_3">全曲 / All: すべての曲を再生順に入れます。／ クリア / Clear: 予約を空にします。</li>
-        <li data-i18n="u3_4">個別設定 / TrackCfg: 曲番号（1〜4）と「前頁・次頁」「戻る・閉じる」画面を開きます。ページをめくっても操作ボタンの位置は変わりません。</li>
+        <li data-i18n="u3_1">🎵 単曲 → 個別設定 → 曲番号で、選んだ曲をすぐ再生します。</li>
+        <li data-i18n="u3_2">📋 予約 → 個別設定で曲番号を押すと追加または解除できます。戻るを2回押して、⏯️ で選んだ曲を再生します。</li>
+        <li data-i18n="u3_3">全曲で全ての曲をセットリストに追加します。クリアで選曲を空にします。</li>
+        <li data-i18n="u3_4">曲選択画面には1ページに4曲まで表示されます。前頁・次頁で移動し、曲番号で選びます。</li>
+        <li data-i18n="u3_5">「📋 リスト・取説」→「📖 取説」を押すと、このページをブラウザーで開く確認が出ます。</li>
       </ul>
     </section>
 
@@ -184,6 +186,7 @@
 
     <section>
       <h2 data-i18n="o1_h">4. 設定画面のボタン</h2>
+      <p data-i18n="o1_setup">Core・UIの2本と音源を同じルートプリムに入れます。音源は「曲名_000」または「曲名_001」からの3桁連番で、最大20曲・各曲120パートです。</p>
       <table>
         <thead>
           <tr>
@@ -192,12 +195,11 @@
           </tr>
         </thead>
         <tbody>
-          <tr><td><span class="btn-pill">秒数 / Sec</span></td><td data-i18n="o_sec">1区間あたりの再生秒数を数字で入力します（目安：2〜30秒）。</td></tr>
-          <tr><td><span class="btn-pill">待機- / Wait-</span>・<span class="btn-pill">待機+ / Wait+</span></td><td data-i18n="o_wait">読み込み待ち（バッファ時間）を短く・長く調整します。</td></tr>
-          <tr><td><span class="btn-pill">範囲- / Range-</span>・<span class="btn-pill">範囲+ / Range+</span></td><td data-i18n="o_rad">届く範囲を狭く・広く調整します。</td></tr>
+          <tr><td><span class="btn-pill">秒数 / Sec</span></td><td data-i18n="o_sec">分割した音源1パートの長さを2〜30秒で指定します。初期値は29.5秒です。変更すると再生が停止します。</td></tr>
+          <tr><td><span class="btn-pill">待機- / Wait-</span>・<span class="btn-pill">待機+ / Wait+</span></td><td data-i18n="o_wait">先読み後、再生を始めるまでの待機時間を1〜20秒で調整します。初期値は3秒です。</td></tr>
+          <tr><td><span class="btn-pill">範囲- / Range-</span>・<span class="btn-pill">範囲+ / Range+</span></td><td data-i18n="o_rad">音を遮断する半径を調整します。初期値は遮断なしです。距離に応じた音量の変化はビューア側で処理されます。</td></tr>
           <tr><td><span class="btn-pill">表示 / Text</span></td><td data-i18n="o_txt">オブジェクト上の文字表示を切り替えます。</td></tr>
-          <tr><td><span class="btn-pill">通知 / Log</span></td><td data-i18n="o_log">動作ログの案内メッセージをオン・オフします。</td></tr>
-          <tr><td><span class="btn-pill">再読込 / Reload</span></td><td data-i18n="o_reload">曲リストや設定を読み込み直します。</td></tr>
+          <tr><td><span class="btn-pill">再読込 / Reload</span></td><td data-i18n="o_reload">再生を停止し、同じプリムの音源を再検索します。</td></tr>
           <tr><td><span class="btn-pill">戻る / Back</span>・<span class="btn-pill">閉じる / Close</span></td><td data-i18n="o_back">メイン画面に戻る、または閉じます。</td></tr>
         </tbody>
       </table>
@@ -207,95 +209,102 @@
       <h2 data-i18n="o2_h">5. 困ったときは</h2>
       <ul>
         <li data-i18n="o2_1">設定が開けない: オーナー以外では開けません。</li>
-        <li data-i18n="o2_2">反応しない: 20mより離れていないか確認し、もう一度タッチしてください。</li>
-        <li data-i18n="o2_3">曲が変わらない: 曲の登録状態や「再読込」をお試しください。</li>
+        <li data-i18n="o2_2">操作が届かないときは、本体から20m未満に近づいて再度タッチしてください。</li>
+        <li data-i18n="o2_3">曲が一覧に出ないときは、Core・UI・音源が同じルートプリムにあるか、音源名が連番かを確認して、再読込してください。</li>
+        <li data-i18n="o2_4">音が出ないときは、ビューアのマスター音量・効果音と、Windowsの出力デバイスやVoiceMeeterの出力先を確認してください。</li>
       </ul>
     </section>
 
-    <footer data-i18n="footer">SL_Music_Player_v0.9 取扱説明書</footer>
+    <footer data-i18n="footer">SL_Music_Player v0.9.8 取扱説明書</footer>
   </div>
 
   <script>
     const TEXT = {
       ja: {
-        title: "SL_Music_Player_v0.9 取扱説明書",
+        title: "SL_Music_Player v0.9.8 取扱説明書",
         subtitle: "かんたん操作ガイド（ユーザー向け／オーナー向け）",
         user_banner: "ユーザー向け（聴く・選ぶ・並べる）",
         owner_banner: "オーナー向け（管理・調整・困ったとき）",
         u1_h: "1. 基本の使い方",
-        u1_1: "プレーヤーをタッチすると操作メニューが開きます。",
+        u1_1: "本体にタッチし、⏯️ を押すと再生します。読込中に押した場合は、読み込み完了後に再生します。",
         u1_2: "メニューの言語は、あなたのビューア設定に合わせて日本語または英語で表示されます。",
-        u1_3: "プレーヤーから約20m以内で操作できます。",
+        u1_3: "本体から20m未満で操作します。再生を始めた人が20m以上離れると停止します。",
         u2_h: "2. メイン画面でできること",
         th_btn: "ボタン", th_do: "できること",
-        m_play: "音楽を再生します。",
-        m_pause: "再生をとめます（あとから続きへ）。",
-        m_stop: "再生を完全に止めます。",
+        m_play: "選んだセットリストを再生します。選曲していなければ全曲を再生します。",
+        m_pause: "一時停止します。⏯️ で一時停止したパートの先頭から再開します。",
+        m_stop: "再生を停止します。次の再生はセットリストの先頭から始まります。",
         m_nav: "前の曲・次の曲に切り替えます。",
         m_vol: "音量を下げたり上げたりします。",
-        m_rep: "繰り返し再生を切り替えます（オフ／1曲／全曲）。",
-        m_shuf: "ランダム再生のオン・オフを切り替えます。",
-        m_list: "曲の選び方や再生順を決める画面を開きます。",
+        m_rep: "オフ → 🔂一曲 → 🔁全曲の順に切り替えます。🔂一曲は現在の曲、🔁全曲は選んだセットリストを繰り返します。",
+        m_shuf: "3曲以上あるときに順次と🔀ランダムを切り替えます。1〜2曲では「— ランダム」と表示し、そのまま再生を始めるとランダムを解除します。",
+        m_list: "曲の選択、再生順、取説の入口を開きます。",
         m_set: "オーナー専用の調整画面を開きます。",
         m_close: "メニューを閉じます。",
         u3_h: "3. リスト画面と曲選び",
-        u3_1: "単曲 / Single: 選んだ曲だけを再生するモードにします。",
-        u3_2: "予約 / Queue: 再生したい順番に曲を追加・解除するモードにします。",
-        u3_3: "全曲 / All: すべての曲を再生順に入れます。／ クリア / Clear: 予約を空にします。",
-        u3_4: "個別設定 / TrackCfg: 曲番号（1〜4）と「前頁・次頁」「戻る・閉じる」画面を開きます。ページをめくっても操作ボタンの位置は変わりません。",
+        u3_1: "🎵 単曲 → 個別設定 → 曲番号で、選んだ曲をすぐ再生します。",
+        u3_2: "📋 予約 → 個別設定で曲番号を押すと追加または解除できます。戻るを2回押して、⏯️ で選んだ曲を再生します。",
+        u3_3: "全曲で全ての曲をセットリストに追加します。クリアで選曲を空にします。",
+        u3_4: "曲選択画面には1ページに4曲まで表示されます。前頁・次頁で移動し、曲番号で選びます。",
         o1_h: "4. 設定画面のボタン",
-        o_sec: "1区間あたりの再生秒数を数字で入力します（目安：2〜30秒）。",
-        o_wait: "読み込み待ち（バッファ時間）を短く・長く調整します。",
-        o_rad: "届く範囲を狭く・広く調整します。",
+        o_sec: "分割した音源1パートの長さを2〜30秒で指定します。初期値は29.5秒です。変更すると再生が停止します。",
+        o_wait: "先読み後、再生を始めるまでの待機時間を1〜20秒で調整します。初期値は3秒です。",
+        o_rad: "音を遮断する半径を調整します。初期値は遮断なしです。距離に応じた音量の変化はビューア側で処理されます。",
         o_txt: "オブジェクト上の文字表示を切り替えます。",
-        o_log: "動作ログの案内メッセージをオン・オフします。",
-        o_reload: "曲リストや設定を読み込み直します。",
+        o_reload: "再生を停止し、同じプリムの音源を再検索します。",
         o_back: "メイン画面に戻る、または閉じます。",
         o2_h: "5. 困ったときは",
         o2_1: "設定が開けない: オーナー以外では開けません。",
-        o2_2: "反応しない: 20mより離れていないか確認し、もう一度タッチしてください。",
-        o2_3: "曲が変わらない: 曲の登録状態や「再読込」をお試しください。",
-        footer: "SL_Music_Player_v0.9 取扱説明書"
+        o2_2: "操作が届かないときは、本体から20m未満に近づいて再度タッチしてください。",
+        o2_3: "曲が一覧に出ないときは、Core・UI・音源が同じルートプリムにあるか、音源名が連番かを確認して、再読込してください。",
+        u2_status: "曲名の横に ⏳ 読込・準備中、▶️ 再生中、⏸️ 一時停止、⏹️ 停止を表示します。",
+        u3_5: "「📋 リスト・取説」→「📖 取説」を押すと、このページをブラウザーで開く確認が出ます。",
+        o1_setup: "Core・UIの2本と音源を同じルートプリムに入れます。音源は「曲名_000」または「曲名_001」からの3桁連番で、最大20曲・各曲120パートです。",
+        o2_4: "音が出ないときは、ビューアのマスター音量・効果音と、Windowsの出力デバイスやVoiceMeeterの出力先を確認してください。",
+        footer: "SL_Music_Player v0.9.8 取扱説明書"
       },
       en: {
-        title: "SL_Music_Player_v0.9 User Guide",
+        title: "SL_Music_Player v0.9.8 User Guide",
         subtitle: "Simple guide for users and owners",
         user_banner: "For Users (Listen, Pick & Queue)",
         owner_banner: "For Owners (Setup, Tuning & Help)",
         u1_h: "1. Getting Started",
-        u1_1: "Touch the player to open the control menu.",
+        u1_1: "Touch the player and press ⏯️. If sounds are still loading, playback starts when loading finishes.",
         u1_2: "Menu language follows your viewer language (Japanese or English).",
-        u1_3: "Stay within about 20m of the player to operate.",
+        u1_3: "Operate within 20 m of the player. Playback stops when the person who started it moves 20 m or farther away.",
         u2_h: "2. Main Screen Buttons",
         th_btn: "Button", th_do: "What It Does",
-        m_play: "Starts playback.",
-        m_pause: "Pauses playback so you can resume.",
-        m_stop: "Stops playback completely.",
+        m_play: "Plays the selected setlist. If no tracks are selected, it plays every track.",
+        m_pause: "Pauses playback. Press ⏯️ to resume from the beginning of the paused clip.",
+        m_stop: "Stops playback. The next play starts at the beginning of the setlist.",
         m_nav: "Moves to the previous or next track.",
         m_vol: "Turns volume down or up.",
-        m_rep: "Switches repeat mode (Off / 1-Track / All).",
-        m_shuf: "Turns shuffle on or off.",
-        m_list: "Opens the list and queue screen.",
+        m_rep: "Cycles through Off, 🔂 1-Track and 🔁 All. 1-Track repeats the current track. All repeats the selected setlist.",
+        m_shuf: "Switches between Sequential and 🔀 Random when at least three tracks are selected. With one or two tracks, the button shows — Random, and starting playback clears the random setting.",
+        m_list: "Opens song selection, queue controls and the guide link.",
         m_set: "Opens the owner-only settings screen.",
         m_close: "Closes the menu.",
         u3_h: "3. List & Track Picking",
-        u3_1: "単曲 / Single: Plays only the track you pick.",
-        u3_2: "予約 / Queue: Adds or removes tracks in your preferred order.",
-        u3_3: "全曲 / All: Queues every track. / クリア / Clear: Empties the queue.",
-        u3_4: "個別設定 / TrackCfg: Opens track numbers (1-4) plus Prev/Next and Back/Close. Button positions stay fixed across pages.",
+        u3_1: "Choose 🎵 Single, TrackCfg, then a track number to play that track immediately.",
+        u3_2: "Choose 📋 Queue and TrackCfg, then press track numbers to add or remove tracks. Press Back twice, then ⏯️ to play the selection.",
+        u3_3: "All adds every track to the setlist. Clear empties the selection.",
+        u3_4: "The track picker displays up to four tracks per page. Use PrevPg or NextPg to browse and press a number to select.",
         o1_h: "4. Settings Buttons",
-        o_sec: "Type the clip length in seconds (guide: 2-30s).",
-        o_wait: "Shortens or lengthens loading buffer wait time.",
-        o_rad: "Narrows or widens the effective range.",
+        o_sec: "Set the length of each split audio clip from 2 to 30 seconds. The default is 29.5 seconds. Changing it stops playback.",
+        o_wait: "Sets the pre-play buffer wait from 1 to 20 seconds. The default is 3 seconds.",
+        o_rad: "Adjusts the hard cutoff radius for sound. By default the cutoff is off. The viewer handles distance-related volume changes.",
         o_txt: "Toggles text shown on the object.",
-        o_log: "Toggles status messages.",
-        o_reload: "Reloads tracks and settings.",
+        o_reload: "Stops playback and rescans sounds in the same prim.",
         o_back: "Goes back to the main screen or closes.",
         o2_h: "5. Troubleshooting",
         o2_1: "Settings won't open: Only the owner can use Settings.",
-        o2_2: "No response: Move within 20m and touch the player again.",
-        o2_3: "Track doesn't change: Check your tracks or try Reload.",
-        footer: "SL_Music_Player_v0.9 User Guide"
+        o2_2: "If controls do not respond, move within 20 m of the player and touch it again.",
+        o2_3: "If tracks are missing, check that Core, UI and the sounds are in the same root prim and that clip names use consecutive numbers. Then select Reload.",
+        u2_status: "The icon next to the track name shows ⏳ loading/preparing, ▶️ playing, ⏸️ paused or ⏹️ stopped.",
+        u3_5: "Choose 📋 List & Guide → 📖 Guide to confirm opening this page in your browser.",
+        o1_setup: "Place Core, UI and the sounds in the same root prim. Name clips consecutively starting at Track_000 or Track_001. The player supports up to 20 tracks with 120 clips per track.",
+        o2_4: "If playback is silent, check the viewer’s master and sound effects volumes and your Windows output or VoiceMeeter routing.",
+        footer: "SL_Music_Player v0.9.8 User Guide"
       }
     };
 

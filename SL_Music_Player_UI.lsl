@@ -1,9 +1,10 @@
-// SL_Music_Player_UI | Version: v0.9.0-beta.13
+// SL_Music_Player_UI | Version: v0.9.8
 // Put in the same prim as SL_Music_Player_Core.
 
 integer LINK_CMD = 9001;
 integer LINK_STATUS = 9002;
 integer LINK_LIST = 9003;
+string GUIDE_URL = "https://kawaiikagari.github.io/SL_Music_Player/";
 
 integer gChannel;
 integer gMode = 0;     // 0:main, 1:list, 2:settings, 3:sec_input, 4:track_cfg
@@ -14,8 +15,10 @@ string gSetList = "";
 list gNames = ["","","",""];
 string gInfo = "未選択";
 integer gRand = 0;
+integer gCanRandomize;
 integer gRep = 0;
 integer gReady;
+integer gPlayback;
 key gViewer;
 integer gWantPage;
 integer gCount;
@@ -35,13 +38,13 @@ string repeatText(integer rep, integer jp)
 {
     if (jp)
     {
-        if (rep == 1) return "1曲";
-        if (rep == 2) return "全曲";
-        return "オフ";
+        if (rep == 1) return "🔂一曲";
+        if (rep == 2) return "🔁全曲";
+        return "リピート: オフ";
     }
-    if (rep == 1) return "1-Track";
-    if (rep == 2) return "All";
-    return "Off";
+    if (rep == 1) return "🔂 1-Track";
+    if (rep == 2) return "🔁 All";
+    return "Repeat: Off";
 }
 
 string listText(string refs, integer jp)
@@ -92,18 +95,19 @@ openMenu(key id, integer mode)
     if (mode == 1)
     {
         list btns;
-        string modeTxt = "予約設定";
-        if (gPickMode == 0) modeTxt = "単曲モード";
+        string modeTxt;
+        if (gPickMode == 0) modeTxt = "🎵 単曲モード";
+        else modeTxt = "📋 予約設定";
         if (jp)
         {
-            btns = ["個別設定", "単曲", "予約", "全曲", "クリア", "戻る", "閉じる"];
+            btns = ["個別設定", "🎵 単曲", "📋 予約", "全曲", "クリア", "戻る", "閉じる", "📖 取説"];
             llDialog(id, gInfo + "\nリスト（" + modeTxt + "・再生順: " + listText(gSetList, TRUE) + "）", btns, gChannel);
         }
         else
         {
-            if (gPickMode == 0) modeTxt = "Single mode";
-            else modeTxt = "Queue mode";
-            btns = ["TrackCfg", "Single", "Queue", "All", "Clear", "Back", "Close"];
+            if (gPickMode == 0) modeTxt = "🎵 Single mode";
+            else modeTxt = "📋 Queue mode";
+            btns = ["TrackCfg", "🎵 Single", "📋 Queue", "All", "Clear", "Back", "Close", "📖 Guide"];
             llDialog(id, gInfo + "\nList (" + modeTxt + " / Order: " + listText(gSetList, FALSE) + ")", btns, gChannel);
         }
         return;
@@ -158,20 +162,34 @@ openMenu(key id, integer mode)
     {
         if (jp)
             llDialog(id, "設定（オーナー限定）\n曲: " + gInfo + "\n区間: " + gSec + "秒（待機＝キャッシュバッファ）",
-                ["再読込", "範囲-", "範囲+", "秒数", "待機-", "待機+", "表示", "通知", "戻る", "閉じる"], gChannel);
+                ["再読込", "範囲-", "範囲+", "秒数", "待機-", "待機+", "表示", "戻る", "閉じる"], gChannel);
         else
             llDialog(id, "Settings (Owner Only)\nTrack: " + gInfo + "\nClip: " + gSec + "s (Wait = cache buffer)",
-                ["Reload", "Range-", "Range+", "Sec", "Wait-", "Wait+", "Text", "Log", "Back", "Close"], gChannel);
+                ["Reload", "Range-", "Range+", "Sec", "Wait-", "Wait+", "Text", "Back", "Close"], gChannel);
         return;
     }
 
-    string shuf = "オフ";
-    if (gRand) shuf = "オン";
+    string shuf = "順次";
+    string randomButton = "🔀ランダム";
+    if (gRand) shuf = "🔀ランダム";
     if (!jp)
     {
-        shuf = "Off";
-        if (gRand) shuf = "On";
+        shuf = "Sequential";
+        randomButton = "🔀 Random";
+        if (gRand) shuf = "🔀 Random";
     }
+
+    if (!gCanRandomize)
+    {
+        randomButton = "— Random";
+        if (jp) randomButton = "— ランダム";
+    }
+
+    string playbackIcon = "⏹️";
+    if (!gReady || gPlayback == 1 || gPlayback == 2) playbackIcon = "⏳";
+    else if (gPlayback == -1) playbackIcon = "⏸️";
+    else if (gPlayback == 3) playbackIcon = "▶️";
+    string heading = playbackIcon + " " + gInfo;
 
     // Main screen (bottom row to top row, 3 buttons per row):
     // [0..2]  bottom (4th): 停止, 一時停止, 再生
@@ -179,20 +197,20 @@ openMenu(key id, integer mode)
     // [6..8]  2nd:          音量-, 音量+, 設定
     // [9..11] top (1st):    リピート, シャッフル, 閉じる
     if (jp)
-        llDialog(id, "beta.13 " + gInfo + "\n再生順: " + listText(gSetList, TRUE) + "  シャッフル: " + shuf + "  リピート: " + repeatText(gRep, TRUE),
+        llDialog(id, heading + "\n再生順: " + listText(gSetList, TRUE) + "  " + shuf + "  " + repeatText(gRep, TRUE),
             [
-                "停止", "一時停止", "再生",
-                "前へ", "次へ", "リスト",
-                "音量-", "音量+", "設定",
-                "リピート", "シャッフル", "閉じる"
+                "⏹️", "⏸️", "⏯️",
+                "⏮️", "⏭️", "📋 リスト・取説",
+                "🔉 音量-", "🔊 音量+", "⚙️ 設定",
+                "🔁 リピート", randomButton, "閉じる"
             ], gChannel);
     else
-        llDialog(id, "beta.13 " + gInfo + "\nOrder: " + listText(gSetList, FALSE) + "  Shuffle: " + shuf + "  Repeat: " + repeatText(gRep, FALSE),
+        llDialog(id, heading + "\nOrder: " + listText(gSetList, FALSE) + "  " + shuf + "  " + repeatText(gRep, FALSE),
             [
-                "Stop", "Pause", "Play",
-                "Prev", "Next", "List",
-                "Vol-", "Vol+", "Settings",
-                "Repeat", "Shuffle", "Close"
+                "⏹️", "⏸️", "⏯️",
+                "⏮️", "⏭️", "📋 List & Guide",
+                "🔉 Vol-", "🔊 Vol+", "⚙️ Settings",
+                "🔁 Repeat", randomButton, "Close"
             ], gChannel);
 }
 
@@ -235,6 +253,8 @@ default
         if (num == LINK_STATUS)
         {
             gReady = (integer)fieldAt(str, 0);
+            gPlayback = (integer)fieldAt(str, 10);
+            gCanRandomize = (integer)fieldAt(str, 11);
             gCount = (integer)fieldAt(str, 1);
             if (!gReady && gMode == 4)
             {
@@ -248,6 +268,7 @@ default
             if (sec != "") gSec = sec;
             string title = llBase64ToString(fieldAt(str, 8));
             if (title != "") gInfo = llGetSubString(title, 0, 19);
+            if (id != NULL_KEY && id == gViewer && gMode == 0) openMenu(id, 0);
             if (gReady && gWantPage && gViewer != NULL_KEY)
             {
                 gWantPage = FALSE;
@@ -308,8 +329,8 @@ default
             else openMenu(id, 0);
             return;
         }
-        if (msg == "List" || msg == "リスト") { openMenu(id, 1); return; }
-        if (msg == "Settings" || msg == "設定") { openMenu(id, 2); return; }
+        if (msg == "📋 List & Guide" || msg == "📋 リスト・取説") { openMenu(id, 1); return; }
+        if (msg == "⚙️ Settings" || msg == "⚙️ 設定") { openMenu(id, 2); return; }
 
         if (msg == "Sec" || msg == "秒数")
         {
@@ -327,8 +348,15 @@ default
 
         if (gMode == 1)
         {
-            if (msg == "Single" || msg == "単曲") { gPickMode = 0; openMenu(id, 1); return; }
-            if (msg == "Queue" || msg == "予約") { gPickMode = 1; openMenu(id, 1); return; }
+            if (msg == "📖 取説" || msg == "📖 Guide")
+            {
+                string prompt = "Open the SL Music Player user guide?";
+                if (isJa(id)) prompt = "SL Music Playerの取扱説明書を開きますか？";
+                llLoadURL(id, prompt, GUIDE_URL);
+                return;
+            }
+            if (msg == "🎵 Single" || msg == "🎵 単曲") { gPickMode = 0; openMenu(id, 1); return; }
+            if (msg == "📋 Queue" || msg == "📋 予約") { gPickMode = 1; openMenu(id, 1); return; }
             if (msg == "All" || msg == "全曲") { llMessageLinked(LINK_THIS, LINK_CMD, "RSV_ALL", id); openMenu(id, 1); return; }
             if (msg == "Clear" || msg == "クリア") { llMessageLinked(LINK_THIS, LINK_CMD, "RSV_CLR", id); openMenu(id, 1); return; }
             if (msg == "TrackCfg" || msg == "個別設定")
@@ -354,7 +382,8 @@ default
                 if (gPickMode == 0)
                 {
                     llMessageLinked(LINK_THIS, LINK_CMD, "SEL:" + (string)idx, id);
-                    openMenu(id, 0);
+                    gMode = 0;
+                    llMessageLinked(LINK_THIS, LINK_CMD, "STATUS", id);
                 }
                 else
                 {
@@ -366,15 +395,15 @@ default
         }
 
         string cmd = "";
-        if (msg == "Play" || msg == "再生") cmd = "PLAY";
-        else if (msg == "Pause" || msg == "一時停止") cmd = "PAUSE";
-        else if (msg == "Stop" || msg == "停止") cmd = "STOP";
-        else if (msg == "Prev" || msg == "前へ") cmd = "PREV";
-        else if (msg == "Next" || msg == "次へ") cmd = "NEXT";
-        else if (msg == "Vol-" || msg == "音量-") cmd = "VOL-";
-        else if (msg == "Vol+" || msg == "音量+") cmd = "VOL+";
-        else if (msg == "Shuffle" || msg == "シャッフル") cmd = "RAND";
-        else if (msg == "Repeat" || msg == "リピート") cmd = "REP";
+        if (msg == "⏯️") cmd = "PLAY";
+        else if (msg == "⏸️") cmd = "PAUSE";
+        else if (msg == "⏹️") cmd = "STOP";
+        else if (msg == "⏮️") cmd = "PREV";
+        else if (msg == "⏭️") cmd = "NEXT";
+        else if (msg == "🔉 Vol-" || msg == "🔉 音量-") cmd = "VOL-";
+        else if (msg == "🔊 Vol+" || msg == "🔊 音量+") cmd = "VOL+";
+        else if (msg == "🔀 Random" || msg == "🔀ランダム") cmd = "RAND";
+        else if (msg == "🔁 Repeat" || msg == "🔁 リピート") cmd = "REP";
         else if (msg == "Range-" || msg == "範囲-")
         {
             if (!isOwner(id)) { if (isJa(id)) llRegionSayTo(id, 0, "設定はオーナーのみ操作できます。"); else llRegionSayTo(id, 0, "Settings are owner-only."); return; }
@@ -405,13 +434,14 @@ default
             if (!isOwner(id)) { if (isJa(id)) llRegionSayTo(id, 0, "設定はオーナーのみ操作できます。"); else llRegionSayTo(id, 0, "Settings are owner-only."); return; }
             cmd = "RELOAD";
         }
-        else if (msg == "Log" || msg == "通知")
-        {
-            if (!isOwner(id)) { if (isJa(id)) llRegionSayTo(id, 0, "設定はオーナーのみ操作できます。"); else llRegionSayTo(id, 0, "Settings are owner-only."); return; }
-            cmd = "DBG";
-        }
 
         if (cmd != "") llMessageLinked(LINK_THIS, LINK_CMD, cmd, id);
+        if (cmd == "REP" || cmd == "RAND") return;
+        if (cmd != "" && gMode == 0)
+        {
+            llMessageLinked(LINK_THIS, LINK_CMD, "STATUS", id);
+            return;
+        }
         openMenu(id, gMode);
     }
 }
