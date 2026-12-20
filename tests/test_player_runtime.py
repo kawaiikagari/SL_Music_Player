@@ -1,4 +1,4 @@
-"""Execute beta.9's complete converted LSL with mocked Simulator services.
+"""Execute beta.10's complete converted LSL with mocked Simulator services.
 
 python -X utf8 tests/test_player_runtime.py [--deps PATH_TO_LUMMAO]
 """
@@ -7,7 +7,7 @@ import json
 import re
 from test_touch_runtime import World as BaseWorld, OWNER, VISITOR, REPO, lummao
 
-VERSION = 'v0.8.0-beta.9'
+VERSION = 'v0.8.0-beta.10'
 series, current = VERSION.rsplit('.', 1)
 archived = [int(match[1]) for path in (REPO / 'archive').glob('*.lsl')
             if (match := re.fullmatch(r'SL_Music_Player_' + re.escape(series) +
@@ -29,6 +29,16 @@ class World(BaseWorld):
         b['llGetInventoryType'] = lambda item: 1 if item in self.sounds else -1
         b['llListen'] = self.register
         b['llLinksetDataRead'] = self.read_data
+        b['llLinksetDataDelete'] = self.delete_data
+        b['llFrand'] = self.rand
+
+    def rand(self, limit):
+        if limit < 100:
+            self.shuffles += 1
+        return limit * 0.5
+
+    def delete_data(self, key):
+        return 0 if self.data.pop(key, None) is not None else 4
 
     def read_data(self, key):
         self.read_keys.append(key)
@@ -51,8 +61,22 @@ class World(BaseWorld):
         await self.script.execute()
 
 
+INDEX = 'MP_SETLIST.index'
+IDS = 'ABCDEFGHIJKLMNOPQRST'
+
+
+def records_for(w):
+    header = w.data[INDEX]
+    result = []
+    for slot in header[4:].split(':')[0]:
+        row = w.data['MP_SETLIST.' + slot]
+        assert row[2] == row[-4] == '|'
+        result.append(dict(number=int(row[:2]), title=row[3:-4], max_part=int(row[-3:])))
+    return result
+
+
 def selected_names(w):
-    return [record['title'] for record in json.loads(w.data['MP_SETLIST'])['tracks']]
+    return [record['title'] for record in records_for(w)]
 
 
 async def tick(w, step=0.1):
@@ -142,7 +166,7 @@ async def click_checks():
         if expiry == 'eviction':
             for i in range(4):
                 await w.click(lummao.Key(f'20000000-0000-0000-0000-{i:012d}'))
-            assert len(w.script.gSessions) == 16
+            assert len(w.script.gSessions) == 4 * 48
         elif expiry == 'after cleanup':
             await tick(w, 121)
         else:
@@ -189,7 +213,7 @@ async def click_checks():
     assert selected_names(w) == ['New'] and w.script.gPhase == 1
     w.script.queue_event('changed', [1])
     await w.script.execute()
-    assert w.script.gPhase == 0 and not w.script.gRun and not w.script.gCatalog
+    assert w.script.gPhase == 0 and not w.script.gOrder and not w.script.gCatalog
     await w.click()
     await w.press(OWNER, '設定')
     await w.press(OWNER, '再読込')
@@ -219,13 +243,116 @@ async def click_checks():
     await w.press(OWNER, '再読込')
     await ready(w)
     await w.click()
-    assert w.script.gReserved == [0] and '予約編集' in w.dialogs[-1][2]
+    assert w.script.gReserved == 'A' and '予約編集' in w.dialogs[-1][2]
+    cases += 1
+    return cases
+
+
+async def storage_checks():
+    # Inspect the actual Linkset Data calls, including repeated edits and reload.
+    cases = 0
+    assert re.findall(r'^list (\w+);', SOURCE.decode(), re.M) == ['gCatalog']
+    assert not any(x in SOURCE for x in [b'gRunOrder', b'gNextOrder', b'gPlaylist'])
+    titles = [f'{i:02d}|「音,楽」"\\{i}' for i in range(20)]
+    sounds = [f'{t}_{p:03d}' for t in titles for p in range(6)]
+    w = World(SOURCE, sounds=sounds)
+    await w.start()
+    await ready(w)
+    for n in range(1, 21):
+        before = len(w.writes)
+        assert await w.script.selectSet(IDS[:n], 'reservation')
+        writes = w.writes[before:]
+        assert len(writes) == 2 and writes[-1][0] == INDEX
+        assert writes[0][1] == f'{n:02d}|{titles[n-1]}|005'
+        assert selected_names(w) == titles[:n]
+        assert len(w.data[INDEX]) <= 45 and len(w.data) == n + 1
+    assert 'MP_SETLIST' not in w.data and 'SLMP.reserved' not in w.data
+    cases += 1
+
+    # The saved numbers are resolved by title after inventory reordering.
+    r = World(SOURCE, sounds=sounds[::-1])
+    r.data = dict(w.data)
+    await r.start()
+    await ready(r)
+    assert r.script.gReserved == IDS[::-1] and not r.writes
+    await r.click()
+    await r.press(OWNER, '再生')
+    assert r.script.gOrder == IDS[::-1] and r.script.gSelected == 19
+    assert 'MP_SETLIST' not in r.read_keys
+    r.read_keys.clear()
+    for _ in range(4):
+        await tick(r)
+    assert r.preloaded == [titles[0] + f'_{i:03d}' for i in range(3)]
+    assert not any(k.startswith('MP_SETLIST') for k in r.read_keys)
+    cases += 1
+
+    # Failure on a changed row or directory never discards the current set.
+    original = dict(w.data)
+    for fail_key in ('MP_SETLIST.V', INDEX):
+        w.script.builtin_funcs['llLinksetDataWrite'] = (
+            lambda k, v: 1 if k == fail_key else w.write_data(k, v))
+        assert not await w.script.selectSet('ACB', 'single')
+        assert w.data == original
+    w.script.builtin_funcs['llLinksetDataWrite'] = w.write_data
+    assert await w.script.selectSet('C', 'single')
+    assert selected_names(w) == titles[2:3] and len(w.data) == 21
+    assert await w.script.readRefs(w.data[INDEX], 1) == IDS
+    assert await w.script.selectSet('', 'reservation')
+    assert selected_names(w) == [] and set(w.data) == {INDEX}
+    cases += 1
+
+    # A single lookahead number is frozen at the wrap. No next-round list.
+    w = World(SOURCE, sounds=['A_000', 'B_000', 'C_000'])
+    await w.start()
+    await ready(w)
+    w.script.gRandom = 1
+    w.script.gRepeat = 2
+    assert await w.script.selectSet('ABC', 'all')
+    await w.script.startRun(OWNER)
+    w.script.gRunPos = 2
+    w.script.gSelected = IDS.index(w.script.gOrder[2])
+    w.script.gPreloadedThrough = 0
+    await w.script.preloadAcrossTrack(1)
+    first = w.script.gNextFirst
+    assert first != w.script.gSelected and w.preloaded == [IDS[first] + '_000']
+    await w.script.preloadAcrossTrack(1)
+    assert len(w.preloaded) == 1 and await w.script.nextRunTrack() == first
+    assert sorted(w.script.gOrder) == list('ABC') and w.script.gNextFirst == -1
+    cases += 1
+
+    # A beta.9 JSON object array is read only on Play, never at startup.
+    w = World(SOURCE)
+    w.data['MP_SETLIST'] = json.dumps({'source': 'single', 'order': 'sequence',
+        'tracks': [dict(number=1, title='Alpha', max_part=1)]})
+    await w.start()
+    await ready(w)
+    assert 'MP_SETLIST' not in w.read_keys
+    await w.script.startRun(OWNER)
+    assert w.script.gOrder == 'A' and INDEX not in w.data
+    assert await w.script.selectSet('B', 'single')
+    assert 'MP_SETLIST' not in w.data and selected_names(w) == ['日本語']
+    cases += 1
+
+    # Stop writing if headroom drops while the selection is changing.
+    w = World(SOURCE)
+    await w.start()
+    await ready(w)
+    assert await w.script.selectSet('A', 'single')
+    original = dict(w.data)
+    def drop_after_first_row(key, value):
+        w.free_memory = 3000
+        return w.write_data(key, value)
+    w.script.builtin_funcs['llLinksetDataWrite'] = drop_after_first_row
+    assert not await w.script.selectSet('BA', 'all') and w.data == original
+    await w.click()
+    assert w.dialogs[-1][2] == ['再読込', '閉じる']
     cases += 1
     return cases
 
 
 async def tests():
-    cases = await click_checks()
+    cases = await storage_checks()
+    cases += await click_checks()
     for link in [1, 2]:
         for lang in ['ja', 'en']:
             for avatar in [OWNER, VISITOR]:
@@ -248,20 +375,20 @@ async def tests():
     w = World(SOURCE, sounds=sounds)
     await w.start()
     await tick(w)
-    assert w.inventory_reads == 12
+    assert w.script.gScanAt == 12
     await w.click()
     assert len(w.dialogs) == 1
     await ready(w)
-    assert len(w.script.gCatalog) == 60
+    assert len(w.script.gCatalog) == 20 and all(type(x) is int for x in w.script.gCatalog)
     assert not hasattr(w.script, 'gPlaylist') and not hasattr(w.script, 'gScanCandidates')
     for menu in [1, 2, 4, 5]:
         await w.script.showMenu(OWNER, menu, 0)  # validates all dialog byte/button limits
-    assert await w.script.selectSet(list(range(20)), 'all')
-    records = json.loads(w.data['MP_SETLIST'])['tracks']
+    assert await w.script.selectSet(IDS, 'all')
+    records = records_for(w)
     assert len(records) == 20 and [r['number'] for r in records] == list(range(1, 21))
     assert all(r['max_part'] == 5 and set(r) == {'number', 'title', 'max_part'} for r in records)
-    assert await w.script.savedTracks() == list(range(20))
-    assert len(w.script.gCatalog) == 60
+    assert await w.script.readRefs(w.data[INDEX], 0) == IDS
+    assert len(w.script.gCatalog) == 20 and all(type(x) is int for x in w.script.gCatalog)
     cases += 1
     for sounds in [[], ['Bad_000', 'Bad_002'], ['Dup_000', 'Dup_000.wav'], [f'A_{i:03d}' for i in range(121)]]:
         w = World(SOURCE, sounds=sounds)
@@ -278,18 +405,18 @@ async def tests():
     await w.press(OWNER, '予約編集')
     await w.press(OWNER, '1')
     await w.press(OWNER, '3')
-    assert json.loads(w.data['MP_SETLIST'])['tracks'] == [
+    assert records_for(w) == [
         {'number': 1, 'title': 'Alpha', 'max_part': 1},
         {'number': 2, 'title': 'Gamma', 'max_part': 0},
     ]
     await w.script.showMenu(OWNER, 4, 0)
     await w.press(OWNER, 'ランダム')
-    saved = w.data['MP_SETLIST']
+    saved = w.data[INDEX]
     assert w.shuffles == 0
     await w.script.showHome(OWNER)
     await w.press(OWNER, '再生')
-    assert w.script.gRunOrder == [1, 0] and w.script.gSelected == 2
-    assert w.shuffles == 1 and w.data['MP_SETLIST'] == saved
+    assert w.script.gOrder == 'CA' and w.script.gSelected == 2
+    assert w.shuffles == 1 and w.data[INDEX] == saved
     order_doc = json.loads(w.data['MP_PLAY_ORDER'])
     assert order_doc == {'catalog_numbers': [1, 3], 'play_order': [1, 0]}
     assert await w.script.nextRunTrack() == 0
@@ -299,38 +426,38 @@ async def tests():
     assert await w.script.nextRunTrack() == 0 and w.shuffles == 1
     cases += 1
     # Editing the next selection cannot change the active order or selected membership.
-    active, order = list(w.script.gRun), list(w.script.gRunOrder)
-    assert await w.script.selectSet([1], 'single')
-    assert w.script.gRun == active and w.script.gRunOrder == order
+    active, order = {0, 2}, w.script.gOrder
+    assert await w.script.selectSet('B', 'single')
+    assert w.script.gOrder == order
     # The preceding direct helper calls bypass prepareSong; synchronize the
     # selected song as real playback does before testing a round transition.
-    w.script.gSelected = active[order[w.script.gRunPos]]
+    w.script.gSelected = IDS.index(order[w.script.gRunPos])
     w.script.gRepeat = 2
     next_song = await w.script.nextRunTrack()
     assert next_song in active and next_song != 0
-    assert sorted(w.script.gRunOrder) == [0, 1]
+    assert set(w.script.gOrder) == {'A', 'C'}
     cases += 1
     # Sequence performs no randomization; a failed save cannot start another run.
     w.script.gRandom = 0
-    assert await w.script.selectSet([0, 1, 2], 'all')
+    assert await w.script.selectSet('ABC', 'all')
     await w.script.startRun(OWNER)
     before = w.shuffles
-    assert w.script.gSelected == 0 and w.script.gRunOrder == [0, 1, 2]
+    assert w.script.gSelected == 0 and w.script.gOrder == 'ABC'
     assert await w.script.nextRunTrack() == 1
     assert await w.script.nextRunTrack() == 2
     assert w.shuffles == before
-    snapshot = (list(w.script.gRun), list(w.script.gRunOrder), w.script.gSelected)
-    assert await w.script.selectSet([0, 1], 'all')
+    snapshot = (w.script.gOrder, w.script.gSelected)
+    assert await w.script.selectSet('AB', 'all')
     w.fail = True
     await w.script.startRun(OWNER)
-    assert (w.script.gRun, w.script.gRunOrder, w.script.gSelected) == snapshot
+    assert (w.script.gOrder, w.script.gSelected) == snapshot
     w.fail = False
     cases += 1
     # Exercise the actual timer and sound calls; parts stay in order and only queue once.
     w = World(SOURCE, sounds=['Alpha_000', 'Alpha_001', 'Beta_000', 'Beta_001'])
     await w.start()
     await ready(w)
-    assert await w.script.selectSet([0, 1], 'all')
+    assert await w.script.selectSet('AB', 'all')
     await w.script.startRun(OWNER)
     for _ in range(100):
         await tick(w, 0.2)
@@ -351,17 +478,20 @@ async def tests():
     w.now = w.script.gClipEnd + 1.0
     await tick(w)
     assert w.script.gSelected == 1 and w.script.gPhase == 1
+    assert w.script.gWarmIndex == 2
+    await tick(w)
+    assert w.preloaded.count('Beta_000') == w.preloaded.count('Beta_001') == 1
     cases += 1
     # Pause/resume preserves the frozen order and does not shuffle again.
     w.script.gRandom = 1
-    assert await w.script.selectSet([0, 1], 'all')
+    assert await w.script.selectSet('AB', 'all')
     await w.script.startRun(OWNER)
-    frozen, before = list(w.script.gRunOrder), w.shuffles
+    frozen, before = w.script.gOrder, w.shuffles
     await w.script.showHome(OWNER)
     await w.press(OWNER, '一時停止')
     assert w.script.gPaused
     await w.press(OWNER, '再生')
-    assert w.script.gRunOrder == frozen and w.shuffles == before
+    assert w.script.gOrder == frozen and w.shuffles == before
     cases += 1
     # No selection: startup, menus and Play must not invent saved membership or order.
     w = World(SOURCE)
@@ -372,7 +502,7 @@ async def tests():
     assert not w.writes and not w.played
     cases += 1
     # A one-song selection must not escape into other catalog songs via Next.
-    assert await w.script.selectSet([0], 'single')
+    assert await w.script.selectSet('A', 'single')
     await w.script.startRun(OWNER)
     await w.press(OWNER, '次の曲')
     assert w.script.gPhase == 0 and selected_names(w) == ['Alpha']
@@ -382,23 +512,23 @@ async def tests():
     w = World(SOURCE, sounds=[f'{title}_{i:03d}' for i in reversed(range(120))])
     await w.start()
     await ready(w)
-    assert w.script.gCatalog == [1, title, 119]
-    assert await w.script.selectSet([0], 'single')
+    assert w.script.gCatalog == [119] and await w.script.trackTitle(0) == title
+    assert await w.script.selectSet('A', 'single')
     await w.script.startRun(OWNER)
-    assert w.script.gCatalog == [1, title, 119]
-    assert json.loads(w.data['MP_SETLIST'])['tracks'] == [{'number': 1, 'title': title, 'max_part': 119}]
+    assert w.script.gCatalog == [119] and await w.script.trackTitle(0) == title
+    assert records_for(w) == [{'number': 1, 'title': title, 'max_part': 119}]
     assert await w.script.clipName(0) == f'{title}_000'
     assert await w.script.clipName(119) == f'{title}_119'
     assert not hasattr(w.script, 'gPlaylist')
     reads = w.inventory_reads
     assert await w.script.clipName(99) == f'{title}_099'
-    assert w.inventory_reads == reads
+    assert w.inventory_reads == reads + 1
     cases += 1
     # First-part variants and mixed-case extensions resolve through the same catalog.
     w = World(SOURCE, sounds=['Song_003.WaV', 'Song_001.wav', 'Song_002'])
     await w.start()
     await ready(w)
-    assert w.script.gCatalog == [1, 'Song', 3]
+    assert w.script.gCatalog == [128 | 3] and await w.script.trackTitle(0) == 'Song'
     assert await w.script.soundName(0, 0) == 'Song_001.wav'
     assert await w.script.soundName(0, 1) == 'Song_002'
     assert await w.script.soundName(0, 2) == 'Song_003.WaV'
@@ -425,20 +555,16 @@ async def tests():
     legacy_doc = w.data['MP_SETLIST']
     await w.start()
     await ready(w)
-    assert await w.script.savedTracks() == [0]
+    assert await w.script.readRefs(legacy_doc, 0) == 'A'
     await w.script.startRun(OWNER)
     assert w.data['MP_SETLIST'] == legacy_doc
     cases += 1
     # Reject stale maximums/invalid serials rather than silently playing a different set.
-    assert await w.script.selectSet([0], 'single')
-    doc = json.loads(w.data['MP_SETLIST'])
-    doc['tracks'][0]['max_part'] = 9
-    w.data['MP_SETLIST'] = json.dumps(doc)
-    assert await w.script.savedTracks() == []
-    doc['tracks'][0]['max_part'] = 1
-    doc['tracks'][0]['number'] = 9
-    w.data['MP_SETLIST'] = json.dumps(doc)
-    assert await w.script.savedTracks() == []
+    assert await w.script.selectSet('A', 'single')
+    slot = 'MP_SETLIST.' + w.data[INDEX][4]
+    for bad in ('01|Alpha|009', '09|Alpha|001', ''):
+        w.data[slot] = bad
+        assert await w.script.readRefs(w.data[INDEX], 0) == ''
     cases += 1
     print(f'{cases} {VERSION} complete-LSL execution checks passed.')
     print('Simulator calls, entropy, input routing and JSON reads/writes are mocked; actual Mono heap is not emulated.')
