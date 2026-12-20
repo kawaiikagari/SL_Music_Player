@@ -157,7 +157,9 @@ cases++;
 // Keep baseline touch and menu code unchanged while changing selection semantics.
 const menus = text => text.slice(text.indexOf('string buttonEnglish'), text.indexOf('default\n{'));
 assert.equal(menus(source), menus(baseline));
-const startup = text => text.slice(text.indexOf('    state_entry()'), text.indexOf('    listen('));
+const startup = text => text.slice(text.indexOf('    state_entry()'), text.indexOf('    listen('))
+  .replace('configureTouch();', 'llSetClickAction(CLICK_ACTION_TOUCH);')
+  .replace('        if (change & CHANGED_LINK) configureTouch();\n', '');
 assert.equal(startup(source), startup(baseline));
 assert.ok(!source.slice(source.indexOf('startRun(key'), source.indexOf('string buttonEnglish')).includes('selectSet('));
 assert.ok(!source.includes('llListRandomize('));

@@ -56,6 +56,15 @@ integer gHover = TRUE;
 integer gChannel;
 integer gListener;
 
+// A root prim's click action overrides a child prim's action. Normalize both
+// when the player script/sounds are installed in a child prim.
+configureTouch()
+{
+    llSetClickAction(CLICK_ACTION_TOUCH);
+    // 43 = PRIM_CLICK_ACTION (also accepted by older offline LSL parsers).
+    llSetLinkPrimitiveParamsFast(LINK_ROOT, [43, CLICK_ACTION_TOUCH]);
+}
+
 
 // Notifications are owner chat only. Normal mode is silent.
 notify(string message)
@@ -679,7 +688,7 @@ default
         llStopSound();
         llSetSoundRadius(gRadius);
         llSetTouchText(tr(isJapanese(llGetOwner()), "音楽プレーヤー", "Music Player"));
-        llSetClickAction(CLICK_ACTION_TOUCH);
+        configureTouch();
         float saved = (float)llLinksetDataRead(SECONDS_KEY);
         if (saved >= 2.0 && saved <= 30.0) gSeconds = saved;
         scanSounds();
@@ -706,6 +715,7 @@ default
             stopAudio(TRUE);
             llResetScript();
         }
+        if (change & CHANGED_LINK) configureTouch();
     }
 
 
@@ -728,7 +738,13 @@ default
         integer menu = llList2Integer(gSessions, session + 1);
         integer page = llList2Integer(gSessions, session + 2);
         message = buttonJapanese(message);
-        if (!operatorNearby(id)) return;
+        if (!operatorNearby(id))
+        {
+            llRegionSayTo(id, 0, tr(isJapanese(id),
+                "操作するにはプレーヤーから20m以内に近づいてください。",
+                "Move within 20m of the player to operate it."));
+            return;
+        }
         if (menu == 3)
         {
             if (id != llGetOwner()) return;
