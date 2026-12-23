@@ -34,3 +34,17 @@
 [Core v0.9.6](SL_Music_Player_Core_v0.9.6.lsl) と [UI v0.9.6](SL_Music_Player_UI_v0.9.6.lsl) は単曲のランダム設定変更前の原本です。
 
 [Core v0.9.7](SL_Music_Player_Core_v0.9.7.lsl) と [UI v0.9.7](SL_Music_Player_UI_v0.9.7.lsl) は予約セットリストのランダム修正前の原本です。
+
+[Core v0.9.7.1](SL_Music_Player_Core_v0.9.7.1.lsl) と [UI v0.9.7.1](SL_Music_Player_UI_v0.9.7.1.lsl) は v0.9.7 向けの曲名表示修正版です。Core冒頭の `NOW_PLAYING_TITLE_BYTES` で表示上限を指定します。初期値はUTF-8で16バイトです。
+
+[Core v0.9.8](SL_Music_Player_Core_v0.9.8.lsl) と [UI v0.9.8](SL_Music_Player_UI_v0.9.8.lsl) は、現行版に曲名表示の設定を追加する前の原本です。
+
+[Core v0.9.9](SL_Music_Player_Core_v0.9.9.lsl) と [UI v0.9.9](SL_Music_Player_UI_v0.9.9.lsl) は、ダイアログに再生情報の行を追加する前の原本です。
+
+[Core v0.9.10](SL_Music_Player_Core_v0.9.10.lsl) と [UI v0.9.10](SL_Music_Player_UI_v0.9.10.lsl) は、ダイアログの自動更新を追加する前の原本です。
+
+[Core v0.9.11](SL_Music_Player_Core_v0.9.11.lsl) と [UI v0.9.11](SL_Music_Player_UI_v0.9.11.lsl) は、曲選択で曲名を全文表示する前の原本です。
+
+[Core v0.9.12](SL_Music_Player_Core_v0.9.12.lsl) と [UI v0.9.12](SL_Music_Player_UI_v0.9.12.lsl) は、曲内パートのキュー投入時刻を調整する前の原本です。
+
+[Core v0.9.13](SL_Music_Player_Core_v0.9.13.lsl) と [UI v0.9.13](SL_Music_Player_UI_v0.9.13.lsl) は、再生開始とキューの有効化を分ける前の原本です。
