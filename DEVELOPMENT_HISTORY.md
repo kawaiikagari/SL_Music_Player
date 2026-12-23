@@ -1,10 +1,15 @@
-# SL_Music_Player 開発履歴・引き継ぎ
+# Elfen-Musikwerk 開発履歴・引き継ぎ
+
+## v0.9.14向け取扱説明書の更新
+
+- 製品名を「Elfen-Musikwerk」とし、日英の取扱説明書とREADMEに反映した。現行のCore・UIを照合し、単曲選択と予約の反映時期、ランダム、再生状態の自動表示、設置と設定の初期値・範囲を更新した。
+- 日英の言語切替スクリプトを実行し、文言キーの過不足、日本語の初期表示との一致、タイトルとフッターの製品名を確認した。Second Life実機での確認は未実施。
 
 ## 管理方針
 
 - 保存先：`C:\Users\KawaiiKagari\Documents\GitHub\SL_Music_Player`
 - 日付別フォルダーは作成せず、Gitコミット・タグ・CHANGELOGで管理する。
-- 現在の確認対象は `SL_Music_Player_v0.8.0-beta.11.lsl`。前回版はbeta.10。初回beta.7でのメモリ衝突を受けて音源情報を一元化し、内部リストを削減した。修正後の実機確認は未完了。
+- 現在の確認対象は `SL_Music_Player_Core.lsl` と `SL_Music_Player_UI.lsl`（ともにv0.9.14）。
 - Gitブランチ：`main`。既存の開発履歴を保持し、追加変更を新規コミットにする。
 - Google Driveへの転送・GitHubへのアップロードは禁止。ローカルで管理する。
 
