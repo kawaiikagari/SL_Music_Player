@@ -3,11 +3,13 @@ import asyncio
 from test_touch_runtime import OWNER, REPO, World
 
 class Pair:
-    def __init__(self, sounds, language='ja', prior=False):
+    def __init__(self, sounds, language='ja', prior=False, version=None):
         def make(name):
             file = f'SL_Music_Player_{name}.lsl'
             if prior:
                 file = 'archive/' + file.replace('.lsl', '_before_beta13.lsl')
+            if version:
+                file = 'archive/' + file.replace('.lsl', f'_{version}.lsl')
             return World((REPO / file).read_bytes(), sounds=sounds, language=language)
         self.core, self.ui = make('Core'), make('UI')
         self.bus = []
@@ -179,10 +181,182 @@ async def reserved_random(lang):
     assert not w.core.script.gRandom and not w.core.script.gRunRandom
 
 
+async def now_playing_title(lang, version=None):
+    cases = [
+        ('Short|曲', 'Short|曲', None),
+        ('0123456789ABCDEF', '0123456789ABCDEF', None),
+        ('日本語の曲名を表示', '日本語の曲', None),
+        ('123456789012345éZ', '123456789012345', None),
+        ('1234567890123🎵Z', '1234567890123', None),
+        ('123456789012🎵Z', '123456789012🎵', None),
+        ('Aé日本🎵long title after 20 chars', 'Aé日本🎵long title after 20 chars', 64),
+        ('曲', '', 1),
+    ]
+    for title, expected, limit in cases:
+        name = f'{title}_001.WaV'
+        w = Pair([name], lang, version=version)
+        hover = []
+        core = w.core.script
+        core.builtin_funcs['llSetText'] = lambda label, color, alpha: hover.append(label)
+        await w.start()
+        await w.ready()
+        if limit is not None:
+            core.NOW_PLAYING_TITLE_BYTES = limit
+        else:
+            assert core.NOW_PLAYING_TITLE_BYTES == 16
+        await w.ui.click()
+        await w.drain()
+        await w.button('⏯️')
+        for _ in range(50):
+            await w.tick()
+            if w.core.played:
+                break
+        assert w.core.played == [name]
+        await w.ui.click()
+        await w.drain()
+        assert w.ui.script.gInfo == expected
+        assert w.ui.dialogs[-1][1].splitlines()[0] == '▶️ ' + expected
+        assert hover[-1].split('\n', 1)[0] == expected
+        reads = w.core.inventory_reads
+        await core.pushStatus(0)
+        assert not w.bus and w.core.inventory_reads == reads
+
+
+async def full_selection_titles(lang):
+    ascii_titles = ['A' * 57 + '|' + str(i) for i in range(4)]
+    long_title = '🎵' * 58 + '甲'
+    other_title = '🎵' * 58 + '乙'
+    short_title = '日本語の短い曲'
+    sounds = [title + '_000' for title in ascii_titles + [long_title, other_title, short_title]]
+    w = Pair(sounds, lang)
+    jp = lang == 'ja'
+    select = '個別設定' if jp else 'TrackCfg'
+    prev = '前頁' if jp else 'PrevPg'
+    next_page = '次頁' if jp else 'NextPg'
+    await w.start()
+    await w.ready()
+    w.core.script.NOW_PLAYING_TITLE_BYTES = 64
+    await w.ui.click()
+    await w.drain()
+    await w.button('📋 リスト・取説' if jp else '📋 List & Guide')
+    reads = w.core.inventory_reads
+    await w.button(select)
+    assert w.core.inventory_reads - reads == 4
+    assert w.ui.script.gPages == 3
+    body = w.ui.dialogs[-1][1]
+    assert len(body.encode('utf-8')) < 512
+    assert body.splitlines()[-4:] == [f'{i}. {title}' for i, title in enumerate(ascii_titles, 1)]
+
+    await w.button(prev)
+    assert w.ui.script.gPage == 2
+    body = w.ui.dialogs[-1][1]
+    assert len(body.encode('utf-8')) < 512
+    assert body.splitlines()[-2:] == [f'1. {other_title}', f'2. {short_title}']
+    await w.button('2')
+    assert w.core.script.gSetList == 'G'
+    assert f'2. [1] {short_title}' in w.ui.dialogs[-1][1]
+    await w.button(next_page)
+    assert w.ui.script.gPage == 0
+    await w.button(next_page)
+    assert f'1. {long_title}' in w.ui.dialogs[-1][1]
+    assert w.ui.dialogs[-1][2][:4] == ['1', ' ', ' ', ' ']
+
+    await w.button('戻る' if jp else 'Back')
+    await w.button('🎵 単曲' if jp else '🎵 Single')
+    await w.button(select)
+    await w.button(next_page)
+    await w.button('1')
+    assert w.core.script.gSelected == 4
+    for _ in range(50):
+        await w.tick()
+        if w.core.played:
+            break
+    assert w.core.played == [long_title + '_000']
+
+
+async def repeat_with_delayed_sound_queue(random):
+    titles = [f'Track{i:02d}' for i in range(20)]
+    parts = {title: [f'{title}_{part:03d}.WaV' for part in range(i % 2, i % 2 + 6)]
+             for i, title in enumerate(titles)}
+    w = Pair([name for clips in parts.values() for name in clips])
+    core = w.core.script
+    duration = 2.0
+    actual_end = None
+    pending = None
+    queue_enabled = False
+    first_request = True
+    audible = []
+    rejected = []
+
+    def advance():
+        nonlocal actual_end, pending
+        if actual_end is not None and w.core.now >= actual_end:
+            if pending is None:
+                actual_end = None
+            else:
+                audible.append(pending)
+                pending = None
+                actual_end += duration
+
+    def play(name, volume):
+        nonlocal actual_end, pending, first_request
+        advance()
+        w.core.played.append(name)
+        if first_request:
+            assert not queue_enabled, f'Queue enabled before requesting {name}'
+            first_request = False
+        else:
+            assert queue_enabled, f'Queue not enabled for subsequent part {name}'
+        if actual_end is None:
+            audible.append(name)
+            actual_end = w.core.now + duration + 0.75
+        elif pending is None:
+            pending = name
+        else:
+            rejected.append(name)
+
+    def stop():
+        nonlocal actual_end, pending, first_request
+        actual_end = pending = None
+        first_request = True
+
+    def set_queue(enabled):
+        nonlocal queue_enabled
+        queue_enabled = bool(enabled)
+
+    core.builtin_funcs['llPlaySound'] = play
+    core.builtin_funcs['llStopSound'] = stop
+    core.builtin_funcs['llSetSoundQueueing'] = set_queue
+    await w.start()
+    await w.ready()
+    assert len(core.gCatalog) == 20
+    core.gSeconds = duration
+    core.gRandom = random
+    core.gRepeat = 2
+    await core.startSet('ABCDEFGHIJKLMNOPQRST', OWNER)
+    first_order = core.gOrder
+    for _ in range(4800):
+        await w.tick()
+        advance()
+        if rejected or len(audible) == 240:
+            break
+    assert not rejected, f'One-slot queue still occupied for {rejected}, random={random}'
+    assert len(audible) == 240
+    second_order = core.gOrder
+    assert (first_order != second_order) == bool(random)
+    expected = [name for ref in first_order + second_order for name in parts[titles[ord(ref) - ord('A')]]]
+    assert audible == expected
+
+
 async def tests():
+    for random in (0, 1):
+        await repeat_with_delayed_sound_queue(random)
     for lang in ('ja', 'en'):
         await individual_repeat(lang)
         await reserved_random(lang)
+        await now_playing_title(lang)
+        await now_playing_title(lang, 'v0.9.7.1')
+        await full_selection_titles(lang)
     titles = ['NONE','曲|02'] + [f'Track{i}' for i in range(2,20)]
     sounds = [f'{title}_{p:03d}.WaV' for title in titles for p in range(6)]
     # Two independent regressions in the original files.
@@ -193,6 +367,10 @@ async def tests():
         assert not old.core.script.gCatalog
     for lang in ('ja','en'):
         w = Pair(sounds,lang)
+        hover = []
+        textboxes = []
+        w.core.script.builtin_funcs['llSetText'] = lambda label, color, alpha: hover.append(label)
+        w.ui.script.builtin_funcs['llTextBox'] = lambda *args: textboxes.append(args)
         await w.start()
         assert w.core.data == {'Other.setting':'keep'} and not w.reads
         await w.ui.click()
@@ -204,15 +382,21 @@ async def tests():
         settings = (['再読込', '範囲-', '範囲+', '秒数', '待機-', '待機+', '表示', '戻る', '閉じる']
                     if jp else ['Reload', 'Range-', 'Range+', 'Sec', 'Wait-', 'Wait+', 'Text', 'Back', 'Close'])
         assert w.ui.dialogs[-1][1].splitlines()[0] == '⏳ ' + w.ui.script.gInfo
+        assert w.ui.dialogs[-1][1].splitlines()[1] == 'P0 C1 V100% R:off'
         assert w.ui.dialogs[-1][2] == main
         assert '🔀' not in w.ui.dialogs[-1][1]
         await w.button(main[8])
         assert w.ui.dialogs[-1][2] == settings
+        dialog_count = len(w.ui.dialogs)
+        await w.button(settings[1])
+        assert len(w.ui.dialogs) == dialog_count + 1
+        assert w.ui.dialogs[-1][1].splitlines()[2] == hover[-1].splitlines()[1] == 'P0 C1 V100% R:100m'
         await w.button(settings[7])
         assert w.ui.dialogs[-1][2] == main
         urls = []
         w.ui.script.builtin_funcs['llLoadURL'] = lambda avatar, message, url: urls.append((avatar, message, url))
         await w.button(main[5])
+        assert w.ui.dialogs[-1][1].splitlines()[1] == hover[-1].splitlines()[1]
         assert w.ui.dialogs[-1][2] == (['個別設定', '🎵 単曲', '📋 予約', '全曲', 'クリア', '戻る', '閉じる', '📖 取説']
                                       if jp else ['TrackCfg', '🎵 Single', '📋 Queue', 'All', 'Clear', 'Back', 'Close', '📖 Guide'])
         await w.button('📖 取説' if jp else '📖 Guide')
@@ -226,6 +410,7 @@ async def tests():
         assert not w.reads
         assert w.ui.script.gPages == 5 and w.ui.script.gNames[:2] == titles[:2]
         assert w.ui.script.gSetList == ''
+        assert w.ui.dialogs[-1][1].splitlines()[1] == hover[-1].splitlines()[1]
         assert w.ui.dialogs[-1][2] == ['1', '2', '3', '4', ' ', '  ',
                                        '前頁' if jp else 'PrevPg', '次頁' if jp else 'NextPg', '   ',
                                        '戻る' if jp else 'Back', '閉じる' if jp else 'Close', '    ']
@@ -237,21 +422,63 @@ async def tests():
             if w.core.played: break
         assert w.core.played == ['曲|02_000.WaV']
         assert w.ui.script.gInfo == '曲|02'
-        await w.ui.click()
-        await w.drain()
         assert w.ui.dialogs[-1][1].startswith('▶️ 曲|02')
+        assert w.ui.dialogs[-1][1].splitlines()[1] == hover[-1].splitlines()[1] == 'P3 C1 V100% R:100m'
+        dialog_count = len(w.ui.dialogs)
+        await w.button(main[6])
+        assert len(w.ui.dialogs) == dialog_count + 1
+        assert w.ui.dialogs[-1][1].splitlines()[1] == hover[-1].splitlines()[1] == 'P3 C1 V90% R:100m'
         await w.button(main[1])
         assert w.core.script.gPaused
         assert w.ui.dialogs[-1][1].startswith('⏸️ 曲|02')
+        assert w.ui.dialogs[-1][1].splitlines()[1] == hover[-1].splitlines()[1]
         await w.button(main[2])
         assert w.ui.dialogs[-1][1].startswith('⏳ 曲|02')
         for _ in range(50):
             await w.tick()
             if len(w.core.played) == 2: break
         assert w.core.played == ['曲|02_000.WaV', '曲|02_000.WaV']
+        for _ in range(140):
+            await w.tick()
+            if w.core.script.gClip == 1:
+                break
+        assert w.ui.dialogs[-1][1].splitlines()[1] == hover[-1].splitlines()[1] == 'P3 C2 V90% R:100m'
+        dialog_count = len(w.ui.dialogs)
+        await w.core.script.pushStatus(1)
+        await w.drain()
+        assert len(w.ui.dialogs) == dialog_count
+
+        await w.button(main[5])
+        await w.button('個別設定' if jp else 'TrackCfg')
+        page_buttons = w.ui.dialogs[-1][2]
+        w.core.now = w.core.script.gClipEnd
+        await w.tick()
+        assert w.ui.dialogs[-1][1].splitlines()[1] == hover[-1].splitlines()[1] == 'P3 C3 V90% R:100m'
+        assert w.ui.dialogs[-1][2] == page_buttons
+        await w.button(settings[7])
+        await w.button(settings[7])
         await w.button(main[0])
         assert w.core.script.gPhase == 0
         assert w.ui.dialogs[-1][1].startswith('⏹️ 曲|02')
+        await w.button(main[8])
+        await w.button(settings[6])
+        assert hover[-1] == '' and 'P0 C1 V90% R:100m' in w.ui.dialogs[-1][1]
+        await w.button(settings[3])
+        assert len(textboxes) == 1
+        dialog_count = len(w.ui.dialogs)
+        w.core.script.gRadius = 95.0
+        await w.core.script.pushStatus(1)
+        await w.drain()
+        assert len(w.ui.dialogs) == dialog_count and w.ui.script.gMode == 3
+        await w.ui.press(OWNER, '15')
+        await w.drain()
+        assert 'P0 C1 V90% R:95m' in w.ui.dialogs[-1][1]
+        await w.button(settings[8])
+        dialog_count = len(w.ui.dialogs)
+        w.core.script.gRadius = 90.0
+        await w.core.script.pushStatus(1)
+        await w.drain()
+        assert len(w.ui.dialogs) == dialog_count
     w = Pair(['Bad_000','Bad_002','Valid_001.WAV'] + [f'S{i}_000' for i in range(21)])
     await w.start()
     await w.ready()
@@ -282,6 +509,7 @@ async def tests():
     w.core.fail = True
     assert not await w.core.script.saveSetList('CA')
     assert w.core.script.gSetList == 'B'
-    print('Original scan failures reproduced. v0.9.8 Core and UI passed bilingual menu layout, startup, 20 tracks / 120 clips, deferred pages, selection, sound calls, stop, and invalid/extra track checks.')
+    print('v0.9.14 passed direct start, delayed one-slot audio queue, two full 20-track rounds in sequential and random order, bilingual live dialogs, complete selection titles, and existing scan checks.')
+    print('v0.9.14 and v0.9.7.1 passed bilingual playback title and UTF-8 byte limit checks.')
 
 asyncio.run(tests())

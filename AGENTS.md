@@ -4,7 +4,7 @@
 - ユーザー指定：computer-useスキルは禁止（画面確認にも使用しない）。保存・更新はファイル編集で行う。GitHub Desktopの登録先はローカル記録とGitで確認する。
 - ユーザー指定：コミット以降は人が行う。エージェントはファイルごとの内容・差分・検証結果を確認可能な状態で提示して止める。git add・コミット・タグ作成・push・公開は自動実行しない。
 - 作業開始時に `README.md`、`CHANGELOG.md`、`DEVELOPMENT_HISTORY.md` と Git の履歴・作業ツリーを確認する。
-- 現在の確認対象はユーザー指定の `SL_Music_Player_Core.lsl` と `SL_Music_Player_UI.lsl` の2本。現行版はCore・UIともにv0.9.8。現行の試験は `tests/test_core_ui_runtime.py`。既存の `.git`、コミット、タグ、診断スクリプト、テストを保持する。
+- 現在の確認対象はユーザー指定の `SL_Music_Player_Core.lsl` と `SL_Music_Player_UI.lsl` の2本。現行版はCore・UIともにv0.9.14。現行の試験は `tests/test_core_ui_runtime.py`。既存の `.git`、コミット、タグ、診断スクリプト、テストを保持する。
 - 変更内容・理由・検証結果・未確認事項を `DEVELOPMENT_HISTORY.md` に追記する。実装変更は `CHANGELOG.md` にも記録し、未コミットの変更として人の確認に渡す。
 - ユーザー指定により、実装変更を引き渡すときは版番号を上げる。ファイル名、本体のヘッダーと画面表示、テスト、README、CHANGELOG、開発履歴の現行版表記をそろえ、タグ名の案を提示する。タグ作成は人が行う。既存タグの付け替えや履歴の書き換えは行わない。
 - ユーザー指定により、Core・UI修正版はbeta.13。以降はbeta.14、beta.15、beta.16と末尾の整数を1ずつ増やす。現行ファイル、archive、Gitタグ、ユーザーが割り当てた番号を確認し、使用済みの番号を再利用しない。beta.8は内部表記がbeta.7のまま保存されたメモリ対策版に割り当て済み。
