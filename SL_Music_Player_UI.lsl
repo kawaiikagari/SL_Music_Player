@@ -1,4 +1,4 @@
-// SL_Music_Player_UI | Version: v0.9.14
+// SL_Music_Player_UI | Version: v0.9.15
 // Put in the same prim as SL_Music_Player_Core.
 
 integer LINK_CMD = 9001;
@@ -136,7 +136,7 @@ openMenu(key id, integer mode)
             {
                 integer idx = gPageFirst + i;
                 string mark = "";
-                integer pos = llSubStringIndex(gSetList, llGetSubString("ABCDEFGHIJKLMNOPQRST", idx, idx));
+                integer pos = llSubStringIndex(gSetList, llGetSubString("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789あいうえおかきくけこさしすせそたちつてとなにぬねのはひふへほまみむめもやゆ", idx, idx));
                 if (pos >= 0) mark = "[" + (string)(pos + 1) + "] ";
                 body += "\n" + (string)(i + 1) + ". " + mark + nm;
                 trackBtns = llListReplaceList(trackBtns, [(string)(i + 1)], i, i);

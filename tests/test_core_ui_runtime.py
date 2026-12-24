@@ -484,7 +484,28 @@ async def tests():
     await w.ready()
     assert await w.core.script.trackIndex('Bad') == -1
     assert await w.core.script.trackIndex('Valid') >= 0
-    assert 0 < len(w.core.script.gCatalog) <= 20
+    assert len(w.core.script.gCatalog) == 22
+    titles = [f'Song{i:02d}' for i in range(1, 101)]
+    w = Pair([title + '_000' for title in titles])
+    await w.start()
+    await w.ready()
+    core = w.core.script
+    assert len(core.gCatalog) == 99 and core.gScanOverflow
+    await w.ui.click()
+    await w.drain()
+    await w.button('📋 リスト・取説')
+    await w.button('全曲')
+    assert len(set(core.gSetList)) == 99
+    assert '99|Song99|000' in w.core.data.values()
+    await w.button('🎵 単曲')
+    await w.button('個別設定')
+    await w.button('前頁')
+    assert w.ui.script.gPages == 25 and '[99] Song99' in w.ui.dialogs[-1][1]
+    await w.button('3')
+    for _ in range(50):
+        await w.tick()
+        if w.core.played: break
+    assert w.core.played == ['Song99_000']
     w = Pair(['Alpha_000', 'Beta_000', 'Gamma_000'])
     await w.start()
     await w.ready()
@@ -509,7 +530,7 @@ async def tests():
     w.core.fail = True
     assert not await w.core.script.saveSetList('CA')
     assert w.core.script.gSetList == 'B'
-    print('v0.9.14 passed direct start, delayed one-slot audio queue, two full 20-track rounds in sequential and random order, bilingual live dialogs, complete selection titles, and existing scan checks.')
-    print('v0.9.14 and v0.9.7.1 passed bilingual playback title and UTF-8 byte limit checks.')
+    print('v0.9.15 passed direct start, delayed one-slot audio queue, two full 20-track rounds in sequential and random order, bilingual live dialogs, complete selection titles, and existing scan checks.')
+    print('v0.9.15 and v0.9.7.1 passed bilingual playback title and UTF-8 byte limit checks.')
 
 asyncio.run(tests())

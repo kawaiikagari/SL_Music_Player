@@ -1,4 +1,4 @@
-// SL_Music_Player_Core | Version: v0.9.14
+// SL_Music_Player_Core | Version: v0.9.15
 // Put together with sounds in the root prim.
 
 integer NOW_PLAYING_TITLE_BYTES = 16; // UTF-8 display limit (1-64 bytes).
@@ -17,10 +17,10 @@ key gOperator = NULL_KEY;
 key gPendingPlay = NULL_KEY;
 integer PRELOAD_AHEAD = 2;
 integer MAX_SOUNDS = 120;
-integer MAX_TRACKS = 20;
+integer MAX_TRACKS = 99;
 
 list gCatalog;
-string IDS = "ABCDEFGHIJKLMNOPQRST";
+string IDS = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789あいうえおかきくけこさしすせそたちつてとなにぬねのはひふへほまみむめもやゆ";
 string gSetList = "";
 string gOrder = "";
 integer gRunRandom;
@@ -52,6 +52,7 @@ integer gReady = FALSE;
 integer gScanAt = 0;
 integer gScanTotal = -1;
 integer gScanSounds = 0;
+integer gScanOverflow;
 integer gScanPhase = 1;
 integer gVerify = 0;
 integer gRestore;
@@ -268,7 +269,7 @@ sendPage(integer page, key av)
     integer i;
     for (i = 0; i < count; ++i)
     {
-        // Include the longest row prefix: "\n4. [20] ". Leave room for the header.
+        // Include the longest row prefix: "\n4. [99] ". Leave room for the header.
         integer rowBytes = ((llList2Integer(gCatalog, i) >> 24) & 255) + 9;
         if (rows == 4 || (rows && usedBytes + rowBytes > 360))
         {
@@ -449,6 +450,7 @@ beginScan()
     gReady = FALSE;
     gScanAt = 0;
     gScanTotal = -1;
+    gScanOverflow = FALSE;
     gScanSounds = 0;
     gScanPhase = 1;
     gSetList = "";
@@ -477,7 +479,13 @@ integer scanStep()
                 integer at = trackIndex(tname);
                 ++gScanSounds;
                 // Ignore additional titles without discarding already accepted songs.
-                if ((at < 0 && trackCount() >= MAX_TRACKS) || gScanAt > 65535)
+                if (at < 0 && trackCount() >= MAX_TRACKS)
+                {
+                    if (!gScanOverflow) llOwnerSay("曲数上限99曲 / Track limit reached: 99");
+                    gScanOverflow = TRUE;
+                    jump nextSound;
+                }
+                if (gScanAt > 65535)
                     jump nextSound;
                 if (part > 127) part = 127;
                 integer row = (gScanAt << 8) | 128;
@@ -581,7 +589,7 @@ default
     state_entry()
     {
         llSetMemoryLimit(65536);
-        llOwnerSay("Core v0.9.14 boot free=" + (string)llGetFreeMemory());
+        llOwnerSay("Core v0.9.15 boot free=" + (string)llGetFreeMemory());
         clearPlayerData();
         llLinksetDataDelete(CFG_KEY);
         integer i;
