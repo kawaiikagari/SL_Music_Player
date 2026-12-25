@@ -1,7 +1,7 @@
-// SL_Music_Player_Core | Version: v0.9.15
+// SL_Music_Player_Core | Version: v0.9.23
 // Put together with sounds in the root prim.
 
-integer NOW_PLAYING_TITLE_BYTES = 16; // UTF-8 display limit (1-64 bytes).
+integer NOW_PLAYING_TITLE_BYTES = 64; // UTF-8 display limit (1-64 bytes).
 
 float gSeconds = 29.5;
 string SECONDS_KEY = "SL_Music_Player.seconds";
@@ -13,6 +13,7 @@ float QUEUE_FLAG_WAIT = 0.75;
 float FINISH_GRACE = 1.0;
 
 float OPERATOR_LIMIT = 20.0;
+integer gTesting;
 key gOperator = NULL_KEY;
 key gPendingPlay = NULL_KEY;
 integer PRELOAD_AHEAD = 2;
@@ -44,9 +45,7 @@ integer gPreloadedThrough = -1;
 integer gRepeat = 0;
 integer gRandom = 0;
 float gVolume = 1.0;
-float gRadius = 0.0; // Zero disables the prim's hard sound cutoff.
 integer gQueuedGainChanged;
-float gMissingSince = -1.0;
 integer gHover = TRUE;
 integer gReady = FALSE;
 integer gScanAt = 0;
@@ -61,6 +60,7 @@ string gLastSig = "";
 integer LINK_CMD = 9001;
 integer LINK_STATUS = 9002;
 integer LINK_LIST = 9003;
+integer LINK_QUEUE_IM = 9004;
 
 string noExt(string s)
 {
@@ -176,7 +176,7 @@ string sanitizeRefs(string refs)
 
 saveCfg()
 {
-    llLinksetDataWrite(CFG_KEY, (string)gRandom + "|" + (string)gRepeat + "|" + (string)llRound(gVolume * 100.0) + "|" + (string)llRound(gRadius) + "|" + (string)llRound(gCacheWait) + "|" + (string)gHover);
+    llLinksetDataWrite(CFG_KEY, (string)gRandom + "|" + (string)gRepeat + "|" + (string)llRound(gVolume * 100.0) + "|" + (string)llRound(OPERATOR_LIMIT) + "|" + (string)llRound(gCacheWait) + "|" + (string)gHover);
 }
 
 integer canRandomize()
@@ -195,7 +195,6 @@ clearUnavailableRandom()
     }
 }
 
-// Only the active index is published. Each song is stored independently.
 integer saveSetList(string refs)
 {
     refs = sanitizeRefs(refs);
@@ -238,21 +237,18 @@ sendStatus(integer force, key reply)
     if (gPaused) playback = -1;
     integer randomAvailable = canRandomize();
     integer randomSetting = gRandom && randomAvailable;
-    // Inventory changes force a rescan and a fresh status. Use the track index here.
     string sig = (string)gReady + "|" + (string)trackCount() + "|" + (string)playback + "|" + (string)gClip + "|" + gSetList + "|" + (string)randomSetting + "|" + (string)gRepeat + "|" + (string)llRound(gVolume * 100.0) + "|" + (string)gSelected;
     if (!force && sig == gLastSig) return;
     gLastSig = sig;
     string title = "音源なし / No sounds";
     if (!gReady) title = "読込中 / Loading";
     else if (trackCount() > 0) title = displayTitle(trackTitle(gSelected));
-    string cutoff = "off";
-    if (gRadius > 0.0) cutoff = (string)llRound(gRadius) + "m";
-    string details = "P" + (string)gPhase + " C" + (string)(gClip + 1) + " V" + (string)llRound(gVolume * 100.0) + "% R:" + cutoff;
+    string details = "P" + (string)gPhase + " C" + (string)(gClip + 1) + " V" + (string)llRound(gVolume * 100.0) + "% R:20m";
     if (gHover)
         llSetText(title + "\n" + details, <0.9, 0.85, 0.65>, 1.0);
     else
         llSetText("", ZERO_VECTOR, 0.0);
-    llMessageLinked(LINK_THIS, LINK_STATUS, (string)gReady + "|" + (string)trackCount() + "|" + (string)randomSetting + "|" + (string)gRepeat + "|" + (string)llRound(gVolume * 100.0) + "|" + gSetList + "|" + (string)llRound(gCacheWait) + "|" + (string)gSeconds + "|" + llStringToBase64(title) + "|" + (string)llRound(gRadius) + "|" + (string)playback + "|" + (string)randomAvailable + "|" + details, reply);
+    llMessageLinked(LINK_THIS, LINK_STATUS, (string)gReady + "|" + (string)trackCount() + "|" + (string)randomSetting + "|" + (string)gRepeat + "|" + (string)llRound(gVolume * 100.0) + "|" + gSetList + "|" + (string)llRound(gCacheWait) + "|" + (string)gSeconds + "|" + llStringToBase64(title) + "|" + (string)llRound(OPERATOR_LIMIT) + "|" + (string)playback + "|" + (string)randomAvailable + "|" + details, reply);
 }
 
 pushStatus(integer force)
@@ -269,9 +265,8 @@ sendPage(integer page, key av)
     integer i;
     for (i = 0; i < count; ++i)
     {
-        // Include the longest row prefix: "\n4. [99] ". Leave room for the header.
         integer rowBytes = ((llList2Integer(gCatalog, i) >> 24) & 255) + 9;
-        if (rows == 4 || (rows && usedBytes + rowBytes > 360))
+        if (rows == 6 || (rows && usedBytes + rowBytes > 320))
         {
             starts += llGetSubString(IDS, i, i);
             rows = 0;
@@ -288,12 +283,13 @@ sendPage(integer page, key av)
     if (page + 1 < pages)
         end = llSubStringIndex(IDS, llGetSubString(starts, page + 1, page + 1));
     string out = (string)page + "|" + (string)pages;
-    for (i = 0; i < 4; ++i)
+    for (i = 0; i < 6; ++i)
     {
         integer idx = first + i;
-        string name = "";
-        if (idx < end) name = llStringToBase64(trackTitle(idx));
-        out += "|" + name;
+        if (idx < end && llGetFreeMemory() > 4096)
+            out += "|" + llStringToBase64(trackTitle(idx));
+        else
+            out += "|";
     }
     llMessageLinked(LINK_THIS, LINK_LIST, out + "|" + (string)first, av);
 }
@@ -303,11 +299,7 @@ integer operatorNearby(key av)
     if (av == NULL_KEY) return FALSE;
     list d = llGetObjectDetails(av, [OBJECT_POS]);
     if (llGetListLength(d) != 1 || llGetAgentSize(av) == ZERO_VECTOR)
-    {
-        if (gMissingSince < 0.0) gMissingSince = llGetTime();
-        return llGetTime() - gMissingSince < 2.0;
-    }
-    gMissingSince = -1.0;
+        return FALSE;
     return llVecDist(llGetPos(), llList2Vector(d, 0)) < OPERATOR_LIMIT;
 }
 
@@ -315,7 +307,6 @@ clearPlayback(integer rewind)
 {
     gPendingPlay = NULL_KEY;
     gPhase = 0;
-    gMissingSince = -1.0;
     gQueuedGainChanged = FALSE;
     gPaused = FALSE;
     gQueueReadyAt = 0.0;
@@ -404,6 +395,71 @@ integer upcomingTrack()
     return llSubStringIndex(IDS,llGetSubString(gOrder,pos,pos));
 }
 
+// Base64 padding rounds each UTF-8 length up by at most two bytes.
+sendListPart(key av, string msg, integer queue)
+{
+    // Keep manual IM delays out of the playback script.
+    if (queue) llMessageLinked(LINK_THIS, LINK_QUEUE_IM, msg, av);
+    else llInstantMessage(av, msg);
+}
+
+notifyOrder(key av, string order, integer queue)
+{
+    if (llGetFreeMemory() < 8192) return;
+    integer n = llStringLength(order);
+    string msg;
+    if (queue)
+    {
+        msg = "Queue";
+        if (llGetSubString(llToLower(llGetAgentLanguage(av)), 0, 1) == "ja") msg = "【予約リスト】";
+        if (!n) msg += "\n-";
+    }
+    else if (llGetSubString(llToLower(llGetAgentLanguage(av)), 0, 1) == "ja")
+    {
+        msg = "【演奏予定リスト】\n再生方式：";
+        if (gRunRandom) msg += "ランダム";
+        else msg += "順次";
+        msg += "\nリピート：";
+        if (gRepeat == 1) msg += "1曲";
+        else if (gRepeat == 2) msg += "全曲";
+        else msg += "なし";
+        msg += "\n予約曲数：" + (string)n + "曲\n";
+    }
+    else
+    {
+        msg = "Playback schedule\nMode: ";
+        if (gRunRandom) msg += "Random";
+        else msg += "Sequential";
+        msg += "\nRepeat: ";
+        if (gRepeat == 1) msg += "One";
+        else if (gRepeat == 2) msg += "All";
+        else msg += "Off";
+        msg += "\nTracks: " + (string)n + "\n";
+    }
+    integer used = llStringLength(llStringToBase64(msg)) / 4 * 3;
+    integer i;
+    for (i = 0; i < n; ++i)
+    {
+        if (llGetFreeMemory() < 6144) return;
+        string row = (string)(i + 1) + ". " + trackTitle(llSubStringIndex(IDS, llGetSubString(order, i, i)));
+        integer size = llStringLength(llStringToBase64(row)) / 4 * 3;
+        if (size > 900 || llGetFreeMemory() < 4096) return;
+        if (used + 1 + size > 900)
+        {
+            sendListPart(av, msg, queue);
+            if (!operatorNearby(av)) return;
+            msg = row;
+            used = size;
+        }
+        else
+        {
+            msg += "\n" + row;
+            used += 1 + size;
+        }
+    }
+    if (llGetFreeMemory() >= 4096) sendListPart(av, msg, queue);
+}
+
 startSet(string refs, key av)
 {
     if (refs == "" || !gReady) return;
@@ -411,11 +467,17 @@ startSet(string refs, key av)
     integer runRandom = gRandom && canRandomize();
     if (!applyOrder(makeOrder(gSetList,runRandom,-1))) return;
     clearUnavailableRandom();
+    if (gPhase != 0) stopAudio(FALSE);
     gRunRandom = runRandom;
     gRunPos = 0;
     gOperator = av;
     integer first = llSubStringIndex(IDS, llGetSubString(gOrder, 0, 0));
-    if (first >= 0) prepareSong(first, 0);
+    if (first >= 0)
+    {
+        notifyOrder(av, gOrder, FALSE);
+        if (!operatorNearby(av)) { stopAudio(TRUE); pushStatus(TRUE); return; }
+        prepareSong(first, 0);
+    }
 }
 
 requestPlay(key av)
@@ -434,7 +496,7 @@ requestPlay(key av)
     if (gPhase != 0) return;
     if (!operatorNearby(av))
     {
-        llRegionSayTo(av, 0, "20m未満で操作してください / Move closer than 20m.");
+        llRegionSayTo(av, 0, "離脱距離未満で操作 / Stay closer than " + (string)llRound(OPERATOR_LIMIT) + "m.");
         return;
     }
     if (gPaused) { gOperator = av; prepareSong(gSelected, gClip); }
@@ -478,7 +540,6 @@ integer scanStep()
                 string tname = llGetSubString(noExt(item), 0, -5);
                 integer at = trackIndex(tname);
                 ++gScanSounds;
-                // Ignore additional titles without discarding already accepted songs.
                 if (at < 0 && trackCount() >= MAX_TRACKS)
                 {
                     if (!gScanOverflow) llOwnerSay("曲数上限99曲 / Track limit reached: 99");
@@ -522,8 +583,6 @@ integer scanStep()
             ++gVerify;
             if (gVerify == required)
             {
-                // After verification, reuse the part-count byte for a UTF-8 size
-                // bound. Base64 padding can overestimate the length by two bytes.
                 integer titleBytes = llStringLength(llStringToBase64(trackTitle(gScanAt))) * 3 / 4;
                 gCatalog = llListReplaceList(gCatalog, [(value & 16777215) | (titleBytes << 24)], gScanAt, gScanAt);
                 gVerify = 0;
@@ -541,7 +600,6 @@ integer scanStep()
 
 clearPlayerData()
 {
-    // Exact current and historical keys, including orphaned single-song rows.
     llLinksetDataDelete(SET_KEY);
     llLinksetDataDelete(ORDER_KEY);
     llLinksetDataDelete(SECONDS_KEY);
@@ -589,7 +647,9 @@ default
     state_entry()
     {
         llSetMemoryLimit(65536);
-        llOwnerSay("Core v0.9.15 boot free=" + (string)llGetFreeMemory());
+        llOwnerSay("Core v0.9.23 boot free=" + (string)llGetFreeMemory());
+        integer saved = (integer)llLinksetDataRead("SLMP.leave");
+        if (saved >= 1 && saved <= 256) OPERATOR_LIMIT = (float)saved;
         clearPlayerData();
         llLinksetDataDelete(CFG_KEY);
         integer i;
@@ -600,7 +660,7 @@ default
         }
         llSetSoundQueueing(FALSE);
         llStopSound();
-        llSetSoundRadius(gRadius);
+        llSetSoundRadius(20.0);
         beginScan();
         pushStatus(TRUE);
         llOwnerSay("core free=" + (string)llGetFreeMemory() + " vol=" + (string)llRound(gVolume * 100.0) + "%");
@@ -612,14 +672,31 @@ default
     changed(integer c)
     {
         if (c & CHANGED_OWNER) { stopAudio(TRUE); llResetScript(); return; }
-        if (c & CHANGED_LINK) llSetSoundRadius(gRadius);
+        if (c & CHANGED_LINK) llSetSoundRadius(20.0);
         if (c & CHANGED_INVENTORY) { gRestore = TRUE; stopAudio(TRUE); beginScan(); pushStatus(TRUE); }
     }
 
     link_message(integer sender, integer num, string str, key id)
     {
         if (num != LINK_CMD) return;
+        if (str == "LIST_IM") { notifyOrder(id, gSetList, TRUE); return; }
         if (str == "STATUS") { sendStatus(TRUE, id); return; }
+        if (str == "TEST" && id == llGetOwner())
+        {
+            gTesting = !gTesting;
+            if (gTesting)
+            {
+                llOwnerSay("Core TEST ON  free=" + (string)llGetFreeMemory());
+                llScriptProfiler(PROFILE_SCRIPT_MEMORY);
+            }
+            else
+            {
+                llScriptProfiler(PROFILE_NONE);
+                llOwnerSay("Core TEST OFF  peak=" + (string)llGetSPMaxMemory() + " free=" + (string)llGetFreeMemory());
+            }
+            return;
+        }
+        if (id != llGetOwner() && (str == "REP" || str == "RAND" || str == "VOL+" || str == "VOL-" || str == "RELOAD")) return;
         if (str == "REP")
         {
             gRepeat = (gRepeat + 1) % 3;
@@ -638,26 +715,28 @@ default
             return;
         }
         if (llGetSubString(str, 0, 4) == "PAGE:") { sendPage((integer)llGetSubString(str, 5, -1), id); return; }
-        if (str == "RAD-" || str == "RAD+" || str == "VOL-" || str == "VOL+")
+        if (llGetSubString(str, 0, 5) == "LEAVE:")
         {
-            integer volumeCommand = str == "VOL-" || str == "VOL+";
-            if (!volumeCommand && id != llGetOwner()) return;
+            if (id != llGetOwner()) return;
+            string value = llGetSubString(str, 6, -1);
+            integer meters = (integer)value;
+            if (meters < 1 || meters > 256 || (string)meters != value)
+                llRegionSayTo(id, 0, "整数で入力 / Enter 1-256 m");
+            else if ((float)meters != OPERATOR_LIMIT)
+            {
+                if (llLinksetDataWrite("SLMP.leave", value) == 0)
+                    OPERATOR_LIMIT = (float)meters;
+                else llRegionSayTo(id, 0, "保存失敗 / Save failed");
+            }
+            return;
+        }
+        if (str == "VOL-" || str == "VOL+")
+        {
             if (str == "VOL-") gVolume = (float)llRound(gVolume * 10.0 - 1.0) / 10.0;
             if (str == "VOL+") gVolume = (float)llRound(gVolume * 10.0 + 1.0) / 10.0;
             if (gVolume < 0.1) gVolume = 0.1;
             if (gVolume > 1.0) gVolume = 1.0;
-            if (str == "RAD-")
-            {
-                if (gRadius == 0.0) gRadius = 100.0;
-                else if (gRadius > 20.0) gRadius -= 5.0;
-            }
-            if (str == "RAD+" && gRadius > 0.0)
-            {
-                gRadius += 5.0;
-                if (gRadius > 100.0) gRadius = 0.0;
-            }
-            if (!volumeCommand) llSetSoundRadius(gRadius);
-            if (volumeCommand && gPhase == 3)
+            if (gPhase == 3)
             {
                 llAdjustSoundVolume(gVolume);
                 gQueuedGainChanged = gQueuedClip >= 0;
@@ -719,7 +798,10 @@ default
         {
             integer idx = (integer)llGetSubString(str, 4, -1);
             if (idx >= 0 && idx < trackCount())
-                startSet(llGetSubString(IDS, idx, idx), id);
+            {
+                saveSetList(llGetSubString(IDS, idx, idx));
+                pushStatus(TRUE);
+            }
             return;
         }
         if (str == "NEXT")
@@ -729,7 +811,7 @@ default
             {
                 gRunPos = (gRunPos + 1) % n;
                 integer idx = llSubStringIndex(IDS, llGetSubString(gOrder, gRunPos, gRunPos));
-                if (idx >= 0) { gOperator = id; prepareSong(idx, 0); }
+                if (idx >= 0 && operatorNearby(id)) { gOperator = id; prepareSong(idx, 0); }
             }
             return;
         }
@@ -740,10 +822,11 @@ default
             {
                 gRunPos = (gRunPos + n - 1) % n;
                 integer idx = llSubStringIndex(IDS, llGetSubString(gOrder, gRunPos, gRunPos));
-                if (idx >= 0) { gOperator = id; prepareSong(idx, 0); }
+                if (idx >= 0 && operatorNearby(id)) { gOperator = id; prepareSong(idx, 0); }
             }
             return;
         }
+        if (id != llGetOwner()) return;
         if (str == "WAIT-") { gCacheWait -= 1.0; if (gCacheWait < 1.0) gCacheWait = 1.0; saveCfg(); pushStatus(TRUE); return; }
         if (str == "WAIT+") { gCacheWait += 1.0; if (gCacheWait > 20.0) gCacheWait = 20.0; saveCfg(); pushStatus(TRUE); return; }
         if (str == "TXT") { gHover = !gHover; saveCfg(); pushStatus(TRUE); return; }
@@ -798,7 +881,7 @@ default
                 return;
             }
             if (now < gWarmUntil) return;
-            llSetSoundRadius(gRadius);
+            llSetSoundRadius(20.0);
             llSetSoundQueueing(FALSE);
             gBeginAt = now + QUEUE_FLAG_WAIT;
             gPhase = 2;
@@ -848,9 +931,7 @@ default
             else { clearPlayback(TRUE); pushStatus(TRUE); }
             return;
         }
-        // The viewer may still hold this part in its one-slot queue after our timer advances.
         float remaining = gClipEnd - now;
-        // Enable queueing on a later tick, after the initial direct play request.
         if (gClip + 1 < count && gQueueReadyAt == 0.0 && remaining > QUEUE_FLAG_WAIT)
         {
             llSetSoundQueueing(TRUE);

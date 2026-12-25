@@ -1,19 +1,23 @@
-// SL_Music_Player_UI | Version: v0.9.15
+// SL_Music_Player_UI | Version: v0.9.23
 // Put in the same prim as SL_Music_Player_Core.
 
 integer LINK_CMD = 9001;
 integer LINK_STATUS = 9002;
 integer LINK_LIST = 9003;
+integer LINK_QUEUE_IM = 9004;
 string GUIDE_URL = "https://kawaiikagari.github.io/SL_Music_Player/";
+string IDS = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789あいうえおかきくけこさしすせそたちつてとなにぬねのはひふへほまみむめもやゆ";
 
+key gLicenseQuery;
+integer gLicenseLine;
 integer gChannel;
-integer gMode = 0;     // 0:main, 1:list, 2:settings, 3:sec_input, 4:track_cfg
-integer gPickMode = 1; // 0:single play, 1:queue select (append/remove play order)
+integer gMode = 0;     // 0:main, 1:list, 2:settings, 3:sec_input, 4:track_cfg, 5:leave_input
+integer gPickMode = 1; // 0:replace queue, 1:queue select (append/remove play order)
 integer gPage = 0;
 integer gPages = 1;
 integer gPageFirst;
 string gSetList = "";
-list gNames = ["","","",""];
+list gNames = ["","","","","",""];
 string gInfo = "未選択";
 string gDetails;
 integer gRand = 0;
@@ -25,6 +29,7 @@ key gViewer;
 integer gMenuOpen;
 integer gWantPage;
 integer gCount;
+string gLeave = "20";
 string gSec = "29.5";
 
 integer isJa(key id)
@@ -105,20 +110,15 @@ openMenu(key id, integer mode)
     if (mode == 1)
     {
         list btns;
-        string modeTxt;
-        if (gPickMode == 0) modeTxt = "🎵 単曲モード";
-        else modeTxt = "📋 予約設定";
         if (jp)
         {
-            btns = ["個別設定", "🎵 単曲", "📋 予約", "全曲", "クリア", "戻る", "閉じる", "📖 取説"];
-            llDialog(id, gInfo + detailsLine + "\nリスト（" + modeTxt + "・再生順: " + listText(gSetList, TRUE) + "）", btns, gChannel);
+            btns = ["クリア", "🔼戻る", "❌️閉じる", "📖取説", "ライセンス", "📥️リストIM", "全曲", "🎵単曲", "☑予約", "⚙️設定"];
+            llDialog(id, gInfo + detailsLine + "\nリスト（登録順: " + listText(gSetList, TRUE) + "）", btns, gChannel);
         }
         else
         {
-            if (gPickMode == 0) modeTxt = "🎵 Single mode";
-            else modeTxt = "📋 Queue mode";
-            btns = ["TrackCfg", "🎵 Single", "📋 Queue", "All", "Clear", "Back", "Close", "📖 Guide"];
-            llDialog(id, gInfo + detailsLine + "\nList (" + modeTxt + " / Order: " + listText(gSetList, FALSE) + ")", btns, gChannel);
+            btns = ["Clear", "Back", "Close", "📖 Guide", "License", "📥 List IM", "All", "🎵 Single", "☑ Queue", "⚙️ Settings"];
+            llDialog(id, gInfo + detailsLine + "\nList (Queue order: " + listText(gSetList, FALSE) + ")", btns, gChannel);
         }
         return;
     }
@@ -126,44 +126,52 @@ openMenu(key id, integer mode)
     if (mode == 4)
     {
         string body = "";
-        // Fixed placeholders so button positions never shift by track count or page.
-        list trackBtns = [" ", " ", " ", " "];
+        list trackBtns = [];
         integer i;
-        for (i = 0; i < 4; ++i)
+        for (i = 0; i < 6; ++i)
         {
             string nm = llList2String(gNames, i);
             if (nm != "")
             {
                 integer idx = gPageFirst + i;
                 string mark = "";
-                integer pos = llSubStringIndex(gSetList, llGetSubString("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789あいうえおかきくけこさしすせそたちつてとなにぬねのはひふへほまみむめもやゆ", idx, idx));
+                integer pos = llSubStringIndex(gSetList, llGetSubString(IDS, idx, idx));
                 if (pos >= 0) mark = "[" + (string)(pos + 1) + "] ";
                 body += "\n" + (string)(i + 1) + ". " + mark + nm;
-                trackBtns = llListReplaceList(trackBtns, [(string)(i + 1)], i, i);
+                trackBtns += [(string)(i + 1)];
             }
         }
-        // Bottom-to-top rows (controls grouped at top, never sharing a row with tracks):
-        // [0..2]  bottom (4th): 1, 2, 3
-        // [3..5]  3rd:          4, (spacer), (spacer)
-        // [6..8]  2nd:          前頁, 次頁, (spacer)
-        // [9..11] top (1st):    戻る, 閉じる, (spacer)
+
         list btns;
         if (jp)
+        {
             btns = [
-                llList2String(trackBtns, 0), llList2String(trackBtns, 1), llList2String(trackBtns, 2),
-                llList2String(trackBtns, 3), " ", "  ",
-                "前頁", "次頁", "   ",
-                "戻る", "閉じる", "    "
+                "クリア", "📥️リストIM", "❌️閉じる",
+                "◀前頁", "🔼戻る", "▶次頁"
             ];
+        }
         else
+        {
             btns = [
-                llList2String(trackBtns, 0), llList2String(trackBtns, 1), llList2String(trackBtns, 2),
-                llList2String(trackBtns, 3), " ", "  ",
-                "PrevPg", "NextPg", "   ",
-                "Back", "Close", "    "
+                "Clear", "📥 List IM", "Close",
+                "◀ Prev", "Back", "▶ Next"
             ];
-        string hdr = "個別設定（曲選択）";
-        if (!jp) hdr = "Track Config (Select)";
+        }
+        // llDialog builds rows from the bottom up.
+        if (llGetListLength(trackBtns) > 3)
+        {
+            while (llGetListLength(trackBtns) < 6) trackBtns += [" "];
+            btns += llList2List(trackBtns, 3, 5);
+        }
+        btns += llList2List(trackBtns, 0, 2);
+
+        string hdr = "☑予約（曲選択）";
+        if (!jp) hdr = "Queue (Select)";
+        if (!gPickMode)
+        {
+            hdr = "単曲（1曲に置換）";
+            if (!jp) hdr = "Single (replace queue)";
+        }
         llDialog(id, hdr + " " + gInfo + " (" + (string)(gPage + 1) + "/" + (string)gPages + ")" + detailsLine + body, btns, gChannel);
         return;
     }
@@ -171,11 +179,11 @@ openMenu(key id, integer mode)
     if (mode == 2)
     {
         if (jp)
-            llDialog(id, "設定（オーナー限定）\n曲: " + gInfo + detailsLine + "\n区間: " + gSec + "秒（待機＝キャッシュバッファ）",
-                ["再読込", "範囲-", "範囲+", "秒数", "待機-", "待機+", "表示", "戻る", "閉じる"], gChannel);
+            llDialog(id, "設定（オーナー限定） v0.9.23\n曲: " + gInfo + detailsLine + "\n区間: " + gSec + "秒（待機＝キャッシュバッファ）\n離脱距離: " + gLeave + "m",
+                ["再読込", "離脱距離", "テスト", "秒数", "待機-", "待機+", "表示", "🔼戻る", "❌️閉じる"], gChannel);
         else
-            llDialog(id, "Settings (Owner Only)\nTrack: " + gInfo + detailsLine + "\nClip: " + gSec + "s (Wait = cache buffer)",
-                ["Reload", "Range-", "Range+", "Sec", "Wait-", "Wait+", "Text", "Back", "Close"], gChannel);
+            llDialog(id, "Settings (Owner Only) v0.9.23\nTrack: " + gInfo + detailsLine + "\nClip: " + gSec + "s (Wait = cache buffer)\nLeave: " + gLeave + "m",
+                ["Reload", "Leave", "Test", "Sec", "Wait-", "Wait+", "Text", "Back", "Close"], gChannel);
         return;
     }
 
@@ -201,26 +209,21 @@ openMenu(key id, integer mode)
     else if (gPlayback == 3) playbackIcon = "▶️";
     string heading = playbackIcon + " " + gInfo + detailsLine;
 
-    // Main screen (bottom row to top row, 3 buttons per row):
-    // [0..2]  bottom (4th): 停止, 一時停止, 再生
-    // [3..5]  3rd:          前へ, 次へ, リスト
-    // [6..8]  2nd:          音量-, 音量+, 設定
-    // [9..11] top (1st):    リピート, シャッフル, 閉じる
     if (jp)
         llDialog(id, heading + "\n再生順: " + listText(gSetList, TRUE) + "  " + shuf + "  " + repeatText(gRep, TRUE),
             [
-                "⏹️", "⏸️", "⏯️",
-                "⏮️", "⏭️", "📋 リスト・取説",
-                "🔉 音量-", "🔊 音量+", "⚙️ 設定",
-                "🔁 リピート", randomButton, "閉じる"
+                "🔁リピート", randomButton, "❌️閉じる",
+                "🔈️音量＋", "🔈️音量ー", "📖取説",
+                "⏮️", "⏭️", "📋️リスト",
+                "⏹️", "⏸️", "⏯️"
             ], gChannel);
     else
         llDialog(id, heading + "\nOrder: " + listText(gSetList, FALSE) + "  " + shuf + "  " + repeatText(gRep, FALSE),
             [
-                "⏹️", "⏸️", "⏯️",
-                "⏮️", "⏭️", "📋 List & Guide",
-                "🔉 Vol-", "🔊 Vol+", "⚙️ Settings",
-                "🔁 Repeat", randomButton, "Close"
+                "🔁 Repeat", randomButton, "Close",
+                "🔊 Vol+", "🔉 Vol-", "📖 Guide",
+                "⏮️", "⏭️", "📋 List",
+                "⏹️", "⏸️", "⏯️"
             ], gChannel);
 }
 
@@ -232,6 +235,20 @@ configureTouch()
 
 default
 {
+    dataserver(key query, string data)
+    {
+        if (query != gLicenseQuery || gLicenseQuery == NULL_KEY) return;
+        gLicenseQuery = NULL_KEY;
+        if (data == EOF)
+        {
+            if (!gLicenseLine) llRegionSayTo(gViewer, 0, "-");
+            return;
+        }
+        if (data != "") llRegionSayTo(gViewer, 0, data);
+        ++gLicenseLine;
+        gLicenseQuery = llGetNotecardLine("license", gLicenseLine);
+    }
+
     state_entry()
     {
         llSetMemoryLimit(65536);
@@ -251,6 +268,7 @@ default
         integer i;
         for (i = 0; i < n; ++i)
         {
+            gLicenseQuery = NULL_KEY;
             gViewer = llDetectedKey(i);
             gMode = 0;
             gMenuOpen = FALSE;
@@ -282,6 +300,7 @@ default
             gRand = (integer)fieldAt(str, 2);
             gRep = (integer)fieldAt(str, 3);
             gSetList = fieldAt(str, 5);
+            gLeave = fieldAt(str, 9);
             string sec = fieldAt(str, 7);
             if (sec != "") gSec = sec;
             if (gReady && gWantPage && gViewer != NULL_KEY)
@@ -301,13 +320,21 @@ default
             }
             return;
         }
+        if (num == LINK_QUEUE_IM) { llInstantMessage(id, str); return; }
         if (num == LINK_LIST && id == gViewer && gMode == 4 && gReady)
         {
             gPage = (integer)fieldAt(str, 0);
             gPages = (integer)fieldAt(str, 1);
-            gPageFirst = (integer)fieldAt(str, 6);
+            gPageFirst = (integer)fieldAt(str, 8);
             if (gPages < 1) gPages = 1;
-            gNames = [llBase64ToString(fieldAt(str, 2)), llBase64ToString(fieldAt(str, 3)), llBase64ToString(fieldAt(str, 4)), llBase64ToString(fieldAt(str, 5))];
+            gNames = [
+                llBase64ToString(fieldAt(str, 2)),
+                llBase64ToString(fieldAt(str, 3)),
+                llBase64ToString(fieldAt(str, 4)),
+                llBase64ToString(fieldAt(str, 5)),
+                llBase64ToString(fieldAt(str, 6)),
+                llBase64ToString(fieldAt(str, 7))
+            ];
             openMenu(id, 4);
         }
     }
@@ -317,19 +344,20 @@ default
         if (ch != gChannel) return;
         if (id != gViewer)
         {
-            if (msg != "閉じる" && msg != "Close")
+            if (msg != "❌️閉じる" && msg != "Close")
                 llRegionSayTo(id, 0, "もう一度タッチしてください / Touch the player again");
             return;
         }
         gMenuOpen = FALSE;
-        if (msg == "Close" || msg == "閉じる")
+        if (msg == "Close" || msg == "❌️閉じる")
         {
+            gLicenseQuery = NULL_KEY;
             gViewer = NULL_KEY;
             gWantPage = FALSE;
             gNames = [];
             return;
         }
-        if (gMode != 3 && llStringTrim(msg, STRING_TRIM) == "")
+        if (gMode != 3 && gMode != 5 && llStringTrim(msg, STRING_TRIM) == "")
         {
             openMenu(id, gMode);
             return;
@@ -343,7 +371,7 @@ default
             return;
         }
 
-        if (gMode == 3)
+        if (gMode == 3 || gMode == 5)
         {
             if (!isOwner(id))
             {
@@ -351,21 +379,52 @@ default
                 else llRegionSayTo(id, 0, "Settings are owner-only.");
                 return;
             }
-            llMessageLinked(LINK_THIS, LINK_CMD, "SEC:" + llStringTrim(msg, STRING_TRIM), id);
+            string prefix = "SEC:";
+            if (gMode == 5) prefix = "LEAVE:";
+            llMessageLinked(LINK_THIS, LINK_CMD, prefix + llStringTrim(msg, STRING_TRIM), id);
             gMode = 2;
             llMessageLinked(LINK_THIS, LINK_CMD, "STATUS", id);
             return;
         }
 
-        if (msg == "Back" || msg == "戻る")
+        if (msg == "Back" || msg == "🔼戻る")
         {
-            if (gMode == 4) openMenu(id, 1);
+            if (gMode == 4 || gMode == 2) openMenu(id, 1);
             else openMenu(id, 0);
             return;
         }
-        if (msg == "📋 List & Guide" || msg == "📋 リスト・取説") { openMenu(id, 1); return; }
-        if (msg == "⚙️ Settings" || msg == "⚙️ 設定") { openMenu(id, 2); return; }
+        if ((gMode == 1 || gMode == 4) && (msg == "📥️リストIM" || msg == "📥 List IM"))
+        {
+            llMessageLinked(LINK_THIS, LINK_CMD, "LIST_IM", id);
+            openMenu(id, gMode);
+            return;
+        }
+        if (gMode == 1 && (msg == "ライセンス" || msg == "License"))
+        {
+            gLicenseLine = 0;
+            gLicenseQuery = NULL_KEY;
+            if (llGetInventoryType("license") == INVENTORY_NOTECARD)
+                gLicenseQuery = llGetNotecardLine("license", 0);
+            if (gLicenseQuery == NULL_KEY) llRegionSayTo(id, 0, "-");
+            openMenu(id, 1);
+            return;
+        }
+        if (msg == "📋 List" || msg == "📋️リスト") { openMenu(id, 1); return; }
+        if (msg == "⚙️ Settings" || msg == "⚙️設定") { openMenu(id, 2); return; }
 
+        if (gMode == 2 && isOwner(id) && (msg == "テスト" || msg == "Test"))
+        {
+            llMessageLinked(LINK_THIS, LINK_CMD, "TEST", id);
+            openMenu(id, 2);
+            return;
+        }
+        if (gMode == 2 && isOwner(id) && (msg == "離脱距離" || msg == "Leave"))
+        {
+            gMode = 5;
+            if (isJa(id)) llTextBox(id, "離脱距離（1〜256m、整数）", gChannel);
+            else llTextBox(id, "Leave distance (1-256 m, whole number)", gChannel);
+            return;
+        }
         if (msg == "Sec" || msg == "秒数")
         {
             if (!isOwner(id))
@@ -380,21 +439,23 @@ default
             return;
         }
 
-        if (gMode == 1)
+        if (gMode == 0 || gMode == 1)
         {
-            if (msg == "📖 取説" || msg == "📖 Guide")
+            if (msg == "📖取説" || msg == "📖 Guide")
             {
                 string prompt = "Open the SL Music Player user guide?";
                 if (isJa(id)) prompt = "SL Music Playerの取扱説明書を開きますか？";
                 llLoadURL(id, prompt, GUIDE_URL);
                 return;
             }
-            if (msg == "🎵 Single" || msg == "🎵 単曲") { gPickMode = 0; openMenu(id, 1); return; }
-            if (msg == "📋 Queue" || msg == "📋 予約") { gPickMode = 1; openMenu(id, 1); return; }
+        }
+        if (gMode == 1)
+        {
             if (msg == "All" || msg == "全曲") { llMessageLinked(LINK_THIS, LINK_CMD, "RSV_ALL", id); openMenu(id, 1); return; }
             if (msg == "Clear" || msg == "クリア") { llMessageLinked(LINK_THIS, LINK_CMD, "RSV_CLR", id); openMenu(id, 1); return; }
-            if (msg == "TrackCfg" || msg == "個別設定")
+            if (msg == "☑ Queue" || msg == "☑予約" || msg == "🎵 Single" || msg == "🎵単曲")
             {
+                gPickMode = (msg == "☑ Queue" || msg == "☑予約");
                 gPage = 0;
                 gMode = 4;
                 if (!gReady) { gWantPage = TRUE; llRegionSayTo(id, 0, "音源を読み込み中 / Loading sounds"); return; }
@@ -405,11 +466,17 @@ default
 
         if (gMode == 4)
         {
-            if (msg == "PrevPg" || msg == "前頁") { llMessageLinked(LINK_THIS, LINK_CMD, "PAGE:" + (string)(gPage - 1), id); return; }
-            if (msg == "NextPg" || msg == "次頁") { llMessageLinked(LINK_THIS, LINK_CMD, "PAGE:" + (string)(gPage + 1), id); return; }
+            if (msg == "◀ Prev" || msg == "◀前頁") { llMessageLinked(LINK_THIS, LINK_CMD, "PAGE:" + (string)(gPage - 1), id); return; }
+            if (msg == "▶ Next" || msg == "▶次頁") { llMessageLinked(LINK_THIS, LINK_CMD, "PAGE:" + (string)(gPage + 1), id); return; }
+            if (msg == "クリア" || msg == "Clear")
+            {
+                llMessageLinked(LINK_THIS, LINK_CMD, "RSV_CLR", id);
+                llMessageLinked(LINK_THIS, LINK_CMD, "PAGE:" + (string)gPage, id);
+                return;
+            }
 
             integer n = (integer)msg;
-            if (n >= 1 && n <= 4)
+            if (n >= 1 && n <= 6)
             {
                 integer idx = gPageFirst + (n - 1);
                 if (idx >= gCount || llList2String(gNames, n - 1) == "") return;
@@ -434,20 +501,10 @@ default
         else if (msg == "⏹️") cmd = "STOP";
         else if (msg == "⏮️") cmd = "PREV";
         else if (msg == "⏭️") cmd = "NEXT";
-        else if (msg == "🔉 Vol-" || msg == "🔉 音量-") cmd = "VOL-";
-        else if (msg == "🔊 Vol+" || msg == "🔊 音量+") cmd = "VOL+";
+        else if (msg == "🔉 Vol-" || msg == "🔈️音量ー") cmd = "VOL-";
+        else if (msg == "🔊 Vol+" || msg == "🔈️音量＋") cmd = "VOL+";
         else if (msg == "🔀 Random" || msg == "🔀ランダム") cmd = "RAND";
-        else if (msg == "🔁 Repeat" || msg == "🔁 リピート") cmd = "REP";
-        else if (msg == "Range-" || msg == "範囲-")
-        {
-            if (!isOwner(id)) { if (isJa(id)) llRegionSayTo(id, 0, "設定はオーナーのみ操作できます。"); else llRegionSayTo(id, 0, "Settings are owner-only."); return; }
-            cmd = "RAD-";
-        }
-        else if (msg == "Range+" || msg == "範囲+")
-        {
-            if (!isOwner(id)) { if (isJa(id)) llRegionSayTo(id, 0, "設定はオーナーのみ操作できます。"); else llRegionSayTo(id, 0, "Settings are owner-only."); return; }
-            cmd = "RAD+";
-        }
+        else if (msg == "🔁 Repeat" || msg == "🔁リピート") cmd = "REP";
         else if (msg == "Wait-" || msg == "待機-")
         {
             if (!isOwner(id)) { if (isJa(id)) llRegionSayTo(id, 0, "設定はオーナーのみ操作できます。"); else llRegionSayTo(id, 0, "Settings are owner-only."); return; }
@@ -469,9 +526,14 @@ default
             cmd = "RELOAD";
         }
 
+        if (!isOwner(id) && (cmd == "REP" || cmd == "RAND" || cmd == "VOL+" || cmd == "VOL-"))
+        {
+            if (isJa(id)) llRegionSayTo(id, 0, "設定はオーナーのみ操作できます。");
+            else llRegionSayTo(id, 0, "Settings are owner-only.");
+            return;
+        }
         if (cmd != "") llMessageLinked(LINK_THIS, LINK_CMD, cmd, id);
-        // These commands reply with status themselves.
-        if (cmd == "REP" || cmd == "RAND" || cmd == "VOL-" || cmd == "VOL+" || cmd == "RAD-" || cmd == "RAD+") return;
+        if (cmd == "REP" || cmd == "RAND" || cmd == "VOL-" || cmd == "VOL+") return;
         if (cmd != "" && (gMode == 0 || gMode == 2))
         {
             llMessageLinked(LINK_THIS, LINK_CMD, "STATUS", id);
