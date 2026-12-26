@@ -1,12 +1,16 @@
-// SL_Music_Player_UI | Version: v0.9.23
+// SL_Music_Player_UI | Version: v0.9.43
 // Put in the same prim as SL_Music_Player_Core.
 
 integer LINK_CMD = 9001;
 integer LINK_STATUS = 9002;
 integer LINK_LIST = 9003;
-integer LINK_QUEUE_IM = 9004;
+integer LINK_TRACK_IM = 9004;
+string IM_RULE = "~~~~~~~~~~~~~~~~~~~~";
+key gImRecipient = NULL_KEY;
+string gImOrder;
+integer gImPosition;
 string GUIDE_URL = "https://kawaiikagari.github.io/SL_Music_Player/";
-string IDS = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789あいうえおかきくけこさしすせそたちつてとなにぬねのはひふへほまみむめもやゆ";
+string IDS = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789あいうえおかきくけこさしすせそたちつてとなにぬねのはひふへほまみむめもやゆよ";
 
 key gLicenseQuery;
 integer gLicenseLine;
@@ -17,17 +21,19 @@ integer gPage = 0;
 integer gPages = 1;
 integer gPageFirst;
 string gSetList = "";
+integer gExplicitSet;
+string gModeSummary;
 list gNames = ["","","","","",""];
 string gInfo = "未選択";
 string gDetails;
 integer gRand = 0;
-integer gCanRandomize;
 integer gRep = 0;
 integer gReady;
 integer gPlayback;
 key gViewer;
 integer gMenuOpen;
 integer gWantPage;
+integer gPageLowMemory;
 integer gCount;
 string gLeave = "20";
 string gSec = "29.5";
@@ -40,31 +46,6 @@ integer isJa(key id)
 integer isOwner(key id)
 {
     return id == llGetOwner();
-}
-
-string repeatText(integer rep, integer jp)
-{
-    if (jp)
-    {
-        if (rep == 1) return "🔂一曲";
-        if (rep == 2) return "🔁全曲";
-        return "リピート: オフ";
-    }
-    if (rep == 1) return "🔂 1-Track";
-    if (rep == 2) return "🔁 All";
-    return "Repeat: Off";
-}
-
-string listText(string refs, integer jp)
-{
-    integer n = llStringLength(refs);
-    if (jp)
-    {
-        if (n <= 0) return "全曲";
-        return (string)n + "曲順";
-    }
-    if (n <= 0) return "All";
-    return (string)n + " in order";
 }
 
 string fieldAt(string s, integer idx)
@@ -85,6 +66,16 @@ string fieldAt(string s, integer idx)
     if (e < 0) return tail;
     if (e == 0) return "";
     return llGetSubString(tail, 0, e - 1);
+}
+
+string modeSummary(integer songs, integer random, integer repeat)
+{
+    string mode = "Seq.";
+    if (random) mode = "🔀";
+    string repeatMark = "";
+    if (repeat == 1) repeatMark = "  🔁1";
+    else if (repeat == 2) repeatMark = "  🔁全";
+    return "Mode: " + mode + "  Songs: " + (string)songs + repeatMark;
 }
 
 openMenu(key id, integer mode)
@@ -113,12 +104,12 @@ openMenu(key id, integer mode)
         if (jp)
         {
             btns = ["クリア", "🔼戻る", "❌️閉じる", "📖取説", "ライセンス", "📥️リストIM", "全曲", "🎵単曲", "☑予約", "⚙️設定"];
-            llDialog(id, gInfo + detailsLine + "\nリスト（登録順: " + listText(gSetList, TRUE) + "）", btns, gChannel);
+            llDialog(id, gInfo + detailsLine + "\n" + gModeSummary, btns, gChannel);
         }
         else
         {
             btns = ["Clear", "Back", "Close", "📖 Guide", "License", "📥 List IM", "All", "🎵 Single", "☑ Queue", "⚙️ Settings"];
-            llDialog(id, gInfo + detailsLine + "\nList (Queue order: " + listText(gSetList, FALSE) + ")", btns, gChannel);
+            llDialog(id, gInfo + detailsLine + "\n" + gModeSummary, btns, gChannel);
         }
         return;
     }
@@ -136,7 +127,7 @@ openMenu(key id, integer mode)
                 integer idx = gPageFirst + i;
                 string mark = "";
                 integer pos = llSubStringIndex(gSetList, llGetSubString(IDS, idx, idx));
-                if (pos >= 0) mark = "[" + (string)(pos + 1) + "] ";
+                if (gExplicitSet && pos >= 0) mark = "[" + (string)(pos + 1) + "] ";
                 body += "\n" + (string)(i + 1) + ". " + mark + nm;
                 trackBtns += [(string)(i + 1)];
             }
@@ -165,6 +156,11 @@ openMenu(key id, integer mode)
         }
         btns += llList2List(trackBtns, 0, 2);
 
+        if (gPageLowMemory)
+        {
+            if (jp) body += "\nメモリ不足で曲一覧を表示できません。";
+            else body += "\nLow memory: track list unavailable.";
+        }
         string hdr = "☑予約（曲選択）";
         if (!jp) hdr = "Queue (Select)";
         if (!gPickMode)
@@ -179,29 +175,16 @@ openMenu(key id, integer mode)
     if (mode == 2)
     {
         if (jp)
-            llDialog(id, "設定（オーナー限定） v0.9.23\n曲: " + gInfo + detailsLine + "\n区間: " + gSec + "秒（待機＝キャッシュバッファ）\n離脱距離: " + gLeave + "m",
+            llDialog(id, "設定（オーナー限定） v0.9.43\n曲: " + gInfo + detailsLine + "\n区間: " + gSec + "秒（待機＝キャッシュバッファ）\n離脱距離: " + gLeave + "m",
                 ["再読込", "離脱距離", "テスト", "秒数", "待機-", "待機+", "表示", "🔼戻る", "❌️閉じる"], gChannel);
         else
-            llDialog(id, "Settings (Owner Only) v0.9.23\nTrack: " + gInfo + detailsLine + "\nClip: " + gSec + "s (Wait = cache buffer)\nLeave: " + gLeave + "m",
+            llDialog(id, "Settings (Owner Only) v0.9.43\nTrack: " + gInfo + detailsLine + "\nClip: " + gSec + "s (Wait = cache buffer)\nLeave: " + gLeave + "m",
                 ["Reload", "Leave", "Test", "Sec", "Wait-", "Wait+", "Text", "Back", "Close"], gChannel);
         return;
     }
 
-    string shuf = "順次";
     string randomButton = "🔀ランダム";
-    if (gRand) shuf = "🔀ランダム";
-    if (!jp)
-    {
-        shuf = "Sequential";
-        randomButton = "🔀 Random";
-        if (gRand) shuf = "🔀 Random";
-    }
-
-    if (!gCanRandomize)
-    {
-        randomButton = "— Random";
-        if (jp) randomButton = "— ランダム";
-    }
+    if (!jp) randomButton = "🔀 Random";
 
     string playbackIcon = "⏹️";
     if (!gReady || gPlayback == 1 || gPlayback == 2) playbackIcon = "⏳";
@@ -210,7 +193,7 @@ openMenu(key id, integer mode)
     string heading = playbackIcon + " " + gInfo + detailsLine;
 
     if (jp)
-        llDialog(id, heading + "\n再生順: " + listText(gSetList, TRUE) + "  " + shuf + "  " + repeatText(gRep, TRUE),
+        llDialog(id, heading + "\n" + gModeSummary,
             [
                 "🔁リピート", randomButton, "❌️閉じる",
                 "🔈️音量＋", "🔈️音量ー", "📖取説",
@@ -218,7 +201,7 @@ openMenu(key id, integer mode)
                 "⏹️", "⏸️", "⏯️"
             ], gChannel);
     else
-        llDialog(id, heading + "\nOrder: " + listText(gSetList, FALSE) + "  " + shuf + "  " + repeatText(gRep, FALSE),
+        llDialog(id, heading + "\n" + gModeSummary,
             [
                 "🔁 Repeat", randomButton, "Close",
                 "🔊 Vol+", "🔉 Vol-", "📖 Guide",
@@ -231,6 +214,43 @@ configureTouch()
 {
     llSetClickAction(CLICK_ACTION_TOUCH);
     if (llGetLinkNumber() > 1) llSetLinkPrimitiveParamsFast(LINK_ROOT, [43, CLICK_ACTION_TOUCH]);
+}
+
+requestTrackIM()
+{
+    if (gImPosition >= llStringLength(gImOrder))
+    {
+        llInstantMessage(gImRecipient, IM_RULE);
+        gImRecipient = NULL_KEY;
+        gImOrder = "";
+        return;
+    }
+    list details = llGetObjectDetails(gImRecipient, [OBJECT_POS]);
+    if (llGetListLength(details) == 0)
+    {
+        gImRecipient = NULL_KEY;
+        gImOrder = "";
+        return;
+    }
+    llMessageLinked(LINK_THIS, LINK_CMD, "IM:" + llGetSubString(gImOrder, gImPosition, gImPosition), gImRecipient);
+}
+
+startTrackIM(key recipient)
+{
+    if (gSetList == "")
+    {
+        if (isJa(recipient)) llRegionSayTo(recipient, 0, "送信できる曲がありません。読込状況を確認してください。");
+        else llRegionSayTo(recipient, 0, "No tracks to send. Check the loading status.");
+        return;
+    }
+
+    llInstantMessage(recipient, IM_RULE + "\n"
+        + gModeSummary + "\n" + IM_RULE);
+
+    gImRecipient = recipient;
+    gImOrder = gSetList;
+    gImPosition = 0;
+    requestTrackIM();
 }
 
 default
@@ -287,19 +307,34 @@ default
             string details = fieldAt(str, 12);
             integer playbackChanged = ready != gReady || playback != gPlayback || info != gInfo || details != gDetails;
             gReady = ready;
+            if (!ready)
+            {
+                gImRecipient = NULL_KEY;
+                gImOrder = "";
+            }
             gPlayback = playback;
             gInfo = info;
             gDetails = details;
-            gCanRandomize = (integer)fieldAt(str, 11);
             gCount = (integer)fieldAt(str, 1);
             if (!gReady && gMode == 4)
             {
                 gWantPage = TRUE;
                 gNames = [];
             }
-            gRand = (integer)fieldAt(str, 2);
-            gRep = (integer)fieldAt(str, 3);
-            gSetList = fieldAt(str, 5);
+            integer random = (integer)fieldAt(str, 2);
+            integer repeat = (integer)fieldAt(str, 3);
+            string refs = fieldAt(str, 5);
+            integer modeChanged = random != gRand || repeat != gRep || refs != gSetList;
+            gRand = random;
+            gRep = repeat;
+            gSetList = refs;
+            gExplicitSet = (integer)fieldAt(str, 14);
+            if (modeChanged || gModeSummary == "")
+                gModeSummary = modeSummary(llStringLength(gSetList), gRand, gRep);
+            if ((integer)fieldAt(str, 13))
+                llSetText(gInfo + "\n" + gDetails + "\n" + gModeSummary,
+                    <0.9, 0.85, 0.65>, 1.0);
+            else llSetText("", ZERO_VECTOR, 0.0);
             gLeave = fieldAt(str, 9);
             string sec = fieldAt(str, 7);
             if (sec != "") gSec = sec;
@@ -311,7 +346,7 @@ default
             }
             else if (id != NULL_KEY && id == gViewer && (gMode == 0 || gMode == 2))
                 openMenu(id, gMode);
-            else if (playbackChanged && gMenuOpen)
+            else if ((playbackChanged || (modeChanged && (gMode == 0 || gMode == 1))) && gMenuOpen)
             {
                 list d = llGetObjectDetails(gViewer, [OBJECT_POS]);
                 if (llGetListLength(d) == 1 && llVecDist(llGetPos(), llList2Vector(d, 0)) <= 20.0)
@@ -320,22 +355,32 @@ default
             }
             return;
         }
-        if (num == LINK_QUEUE_IM) { llInstantMessage(id, str); return; }
+        if (num == LINK_TRACK_IM && id == gImRecipient
+            && llGetSubString(str, 0, 0) == llGetSubString(gImOrder, gImPosition, gImPosition))
+        {
+            ++gImPosition;
+            llInstantMessage(id, (string)gImPosition + ". " + llGetSubString(str, 1, -1));
+            requestTrackIM();
+            return;
+        }
         if (num == LINK_LIST && id == gViewer && gMode == 4 && gReady)
         {
-            gPage = (integer)fieldAt(str, 0);
-            gPages = (integer)fieldAt(str, 1);
-            gPageFirst = (integer)fieldAt(str, 8);
-            if (gPages < 1) gPages = 1;
-            gNames = [
-                llBase64ToString(fieldAt(str, 2)),
-                llBase64ToString(fieldAt(str, 3)),
-                llBase64ToString(fieldAt(str, 4)),
-                llBase64ToString(fieldAt(str, 5)),
-                llBase64ToString(fieldAt(str, 6)),
-                llBase64ToString(fieldAt(str, 7))
-            ];
-            openMenu(id, 4);
+            string kind = llGetSubString(str, 0, 0);
+            if (kind == "P")
+            {
+                gPage = (integer)fieldAt(llGetSubString(str, 1, -1), 0);
+                gPages = (integer)fieldAt(str, 1);
+                gPageFirst = (integer)fieldAt(str, 2);
+                gPageLowMemory = FALSE;
+                gNames = [];
+            }
+            else if (kind == "R") gNames += [llGetSubString(str, 1, -1)];
+            else if (kind == "D" || kind == "L")
+            {
+                gPageLowMemory = kind == "L";
+                if (gPageLowMemory) gNames = [];
+                openMenu(id, 4);
+            }
         }
     }
 
@@ -395,7 +440,7 @@ default
         }
         if ((gMode == 1 || gMode == 4) && (msg == "📥️リストIM" || msg == "📥 List IM"))
         {
-            llMessageLinked(LINK_THIS, LINK_CMD, "LIST_IM", id);
+            startTrackIM(id);
             openMenu(id, gMode);
             return;
         }
@@ -526,12 +571,6 @@ default
             cmd = "RELOAD";
         }
 
-        if (!isOwner(id) && (cmd == "REP" || cmd == "RAND" || cmd == "VOL+" || cmd == "VOL-"))
-        {
-            if (isJa(id)) llRegionSayTo(id, 0, "設定はオーナーのみ操作できます。");
-            else llRegionSayTo(id, 0, "Settings are owner-only.");
-            return;
-        }
         if (cmd != "") llMessageLinked(LINK_THIS, LINK_CMD, cmd, id);
         if (cmd == "REP" || cmd == "RAND" || cmd == "VOL-" || cmd == "VOL+") return;
         if (cmd != "" && (gMode == 0 || gMode == 2))

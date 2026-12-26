@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Elfen-Musikwerk v0.9.23 取扱説明書</title>
+  <title>Elfen-Musikwerk v0.9.43 取扱説明書</title>
   <style>
     :root {
       --bg: #f8fafc;
@@ -123,7 +123,7 @@
   <header>
     <div class="header-inner">
       <div>
-        <h1 data-i18n="title">Elfen-Musikwerk v0.9.23 取扱説明書</h1>
+        <h1 data-i18n="title">Elfen-Musikwerk v0.9.43 取扱説明書</h1>
         <p data-i18n="subtitle">かんたん操作ガイド（ユーザー向け／オーナー向け）</p>
       </div>
       <div class="lang-switch" role="group" aria-label="Language selection">
@@ -157,15 +157,15 @@
           </tr>
         </thead>
         <tbody>
-          <tr><td><span class="btn-pill">⏯️ 再生 / Play</span></td><td data-i18n="m_play">選んだセットリストを再生します。選曲していなければ全曲を再生します。新規再生の前に、⏯️ を押した本人だけに再生方式・リピート・曲数と初回の演奏順をIMで送ります。順次は登録順、ランダムは抽選後の順です。再開・周回時は再送しません。長いリストは分割するため開始まで時間がかかります。空きメモリが少ない場合は通知を途中で切り上げるか省略します。</td></tr>
+          <tr><td><span class="btn-pill">⏯️ 再生 / Play</span></td><td data-i18n="m_play">選んだセットリストを再生します。選曲していなければ全曲を再生します。一覧は「📥️リストIM」を押したときに送ります。再生を開始しても、送信中の一覧はその順番のまま続きます。</td></tr>
           <tr><td><span class="btn-pill">⏸️ 一時停止 / Pause</span></td><td data-i18n="m_pause">一時停止します。⏯️ で一時停止したパートの先頭から再開します。</td></tr>
           <tr><td><span class="btn-pill">⏹️ 停止 / Stop</span></td><td data-i18n="m_stop">停止します。次の ⏯️ は現在のセットリストで新しく再生を始めます。</td></tr>
-          <tr><td><span class="btn-pill">⏮️ 前へ / Prev</span>・<span class="btn-pill">⏭️ 次へ / Next</span></td><td data-i18n="m_nav">前の曲・次の曲に切り替えます。</td></tr>
+          <tr><td><span class="btn-pill">⏮️ 前へ / Prev</span>・<span class="btn-pill">⏭️ 次へ / Next</span></td><td data-i18n="m_nav">再生中または一時停止中は、確定済みの演奏順の前後へ切り替えます。停止中は ⏭️ が現在のセットリストの先頭、⏮️ が末尾から再生します。</td></tr>
           <tr><td><span class="btn-pill">🔈️音量ー / Vol-</span>・<span class="btn-pill">🔈️音量＋ / Vol+</span></td><td data-i18n="m_vol">音量は10〜100%の範囲で10ポイントずつ調整します。初期値は100%です。</td></tr>
-          <tr><td><span class="btn-pill">🔁リピート / Repeat</span></td><td data-i18n="m_rep">オフ → 🔂一曲 → 🔁全曲の順に切り替えます。🔂一曲は現在の曲、🔁全曲は選んだセットリストを繰り返します。</td></tr>
-          <tr><td><span class="btn-pill">🔀ランダム / 🔀 Random</span></td><td data-i18n="m_shuf">再生対象が3曲以上で切り替えられます。ランダムでは再生開始時と全曲リピートの次の周回で曲順を抽選します。一時停止からの再開では曲順を維持し、曲内のパートは常に連番順です。予約編集中に1〜2曲になっても設定を保持し、その曲数で新しく再生を始めると解除します。</td></tr>
-          <tr><td><span class="btn-pill">📋️リスト / List</span></td><td data-i18n="m_list">曲の選択、再生順、取説の入口を開きます。</td></tr>
-          <tr><td><span class="btn-pill">📋️リスト → ⚙️設定 / List → Settings</span></td><td data-i18n="m_set">音量・ランダム・リピートと設定画面の操作はオーナー限定です。訪問者も選曲・再生できます。</td></tr>
+          <tr><td><span class="btn-pill">🔁リピート / Repeat</span></td><td data-i18n="m_rep">オフ → 🔁1 → 🔁全 の順に切り替えます。🔁1 は現在の曲、🔁全 はセットリストを繰り返します。</td></tr>
+          <tr><td><span class="btn-pill">🔀ランダム / 🔀 Random</span></td><td data-i18n="m_shuf">選曲していなくても切り替えられます。再生対象が2曲以上なら、再生開始時と全曲リピートの次の周回で曲順を抽選します。1曲の場合も設定は保持されます。一時停止からの再開では曲順を維持し、曲内のパートは連番順です。</td></tr>
+          <tr><td><span class="btn-pill">📋️リスト / List</span></td><td data-i18n="m_list">曲選び、予約、手動IM、ライセンス、取説、設定の入口です。⚙️設定とその中の操作はオーナー限定です。訪問者も選曲・再生・音量・ランダム・リピートを操作できます。</td></tr>
+          <tr><td><span class="btn-pill">📖取説 / 📖 Guide</span></td><td data-i18n="m_guide">メインとリストの両方から開けます。ビューアの確認画面で許可するとブラウザーに取説が開きます。取り消したあとに操作を続けるには本体へ再度タッチします。</td></tr>
           <tr><td><span class="btn-pill">❌️閉じる / Close</span></td><td data-i18n="m_close">メニューを閉じて自動再表示を止めます。再生は続きます。</td></tr>
         </tbody>
       </table>
@@ -173,20 +173,42 @@
 
     <section>
       <h2 data-i18n="u3_h">3. リスト画面と曲選び</h2>
-      <ul>
-        <li data-i18n="u3_1">「📋️リスト」→「🎵単曲」→ 曲番号で、その1曲だけを登録します。メイン画面で ⏯️ を押して開始します。</li>
-        <li data-i18n="u3_2">「📋️リスト」→「☑予約」で曲番号を押すと追加・解除できます。曲名の前の [数字] は予約順です。再生中の編集は次の新規再生から反映されます。すぐに反映するには「🔼戻る」→「🔼戻る」でメイン画面に戻り、⏹️ で停止してから ⏯️ を押します。</li>
-        <li data-i18n="u3_3">「全曲」は一覧順で全曲を予約します。「クリア」は予約を空にします。予約が空のときに ⏯️ を押すと全曲が再生対象になります。</li>
-        <li data-i18n="u3_4">☑予約は曲名を全文表示し、1ページ最大6曲です。長い曲名がある場合はページを分けます。「◀前頁」「▶次頁」で移動します。読込中に開くと、完了後に一覧を表示します。</li>
-        <li data-i18n="u3_5">「📖取説」はメインとリストの両方から開けます。「📥️リストIM」は予約曲を登録順に本人へ送ります。「ライセンス」は同じプリムのノートカード「license」の内容を本人のチャットに表示します。カードがない場合は「-」と表示します。</li>
-      </ul>
+      <h3 data-i18n="list_sub">3.1 リストの全ボタン</h3>
+      <table>
+        <thead><tr><th data-i18n="th_btn">ボタン</th><th data-i18n="th_do">できること</th></tr></thead>
+        <tbody>
+          <tr><td><span class="btn-pill">⚙️設定 / ⚙️ Settings</span></td><td data-i18n="list_settings">オーナー専用の設定へ進みます。離脱距離と秒数にはさらに入力画面があります。</td></tr>
+          <tr><td><span class="btn-pill">全曲 / All</span></td><td data-i18n="list_all">読み込み済みの全曲を一覧順にセットリストへ登録し、この画面に留まります。再生開始はメインの ⏯️ です。</td></tr>
+          <tr><td><span class="btn-pill">🎵単曲 / 🎵 Single</span></td><td data-i18n="list_single">曲を1つ選ぶ画面へ進みます。曲番号を押すとセットリストがその1曲になり、メインに戻ります。</td></tr>
+          <tr><td><span class="btn-pill">☑予約 / ☑ Queue</span></td><td data-i18n="list_queue">複数曲を追加・解除する画面へ進みます。番号を押すたびにその曲の予約が切り替わります。</td></tr>
+          <tr><td><span class="btn-pill">📖取説 / 📖 Guide</span></td><td data-i18n="list_guide">メインとリストの両方から開けます。ビューアの確認画面で許可するとブラウザーに取説が開きます。取り消したあとに操作を続けるには本体へ再度タッチします。</td></tr>
+          <tr><td><span class="btn-pill">ライセンス / License</span></td><td data-i18n="list_license">ルートプリム内の license ノートカードを読み、押した本人のチャットに内容を表示します。カードがなければ「-」と表示します。</td></tr>
+          <tr><td><span class="btn-pill">📥️リストIM / 📥 List IM</span></td><td data-i18n="list_im">登録済みの予約曲を予約番号順に1曲1通で本人へ送ります。先頭には Mode・Songs・リピート状態を表示し、ASCIIの ~ 20文字で囲みます。全曲の送信後も同じ区切り線を送ります。予約が空の場合は全曲を一覧順に送ります。音源がない場合や読込中で送れる曲がない場合は、案内を表示します。再生を始めても送信を先頭からやり直すことはありません。</td></tr>
+          <tr><td><span class="btn-pill">クリア / Clear</span></td><td data-i18n="list_clear">セットリストを空にします。空のまま新規再生すると全曲が対象です。再生中の順番は次の新規再生まで維持します。</td></tr>
+          <tr><td><span class="btn-pill">🔼戻る / Back</span></td><td data-i18n="list_back">メインに1階層戻ります。</td></tr>
+          <tr><td><span class="btn-pill">❌️閉じる / Close</span></td><td data-i18n="list_close">メニューを閉じます。再生は続きます。</td></tr>
+        </tbody>
+      </table>
+      <h3 data-i18n="picker_sub">3.2 単曲・予約の曲選び</h3>
+      <p data-i18n="picker_intro">単曲と予約には共通のページ操作があります。1ページは最大6曲で、曲名が長い場合は少なく表示されます。読込中に開いた場合は完了後に曲一覧が表示されます。</p>
+      <table>
+        <thead><tr><th data-i18n="th_btn">ボタン</th><th data-i18n="th_do">できること</th></tr></thead>
+        <tbody>
+          <tr><td><span class="btn-pill">1〜6 / 1–6</span></td><td data-i18n="picker_number">ページ内の曲番号です。単曲ではその曲だけを登録してメインへ戻ります。予約では追加・解除して同じページに留まります。曲名の前の [数字] は手動で登録した予約番号です。未選択の全曲再生では付きません。再生順の番号は表示しません。</td></tr>
+          <tr><td><span class="btn-pill">◀前頁 / ◀ Prev · ▶次頁 / ▶ Next</span></td><td data-i18n="picker_page">前後のページへ移動します。先頭ページの前は最後、最後の次は先頭です。</td></tr>
+          <tr><td><span class="btn-pill">クリア / Clear</span></td><td data-i18n="picker_clear">予約をすべて解除し、今のページを表示し直します。単曲画面でも使えます。</td></tr>
+          <tr><td><span class="btn-pill">📥️リストIM / 📥 List IM</span></td><td data-i18n="picker_im">表示中のページにかかわらず、セットリスト全体を予約番号順に送ります。押したあとも同じページに留まります。</td></tr>
+          <tr><td><span class="btn-pill">🔼戻る / Back</span></td><td data-i18n="picker_back">リストに戻ります。メインへはリストでもう一度戻るを押します。</td></tr>
+          <tr><td><span class="btn-pill">❌️閉じる / Close</span></td><td data-i18n="picker_close">曲選びを閉じます。登録済みの予約は保持します。</td></tr>
+        </tbody>
+      </table>
     </section>
 
     <div class="banner banner-owner" data-i18n="owner_banner">オーナー向け（管理・調整・困ったとき）</div>
 
     <section>
       <h2 data-i18n="o1_h">4. 設定画面のボタン</h2>
-      <p data-i18n="o1_setup">専用リンクセットのルートプリムに現行のCore・UIの2本と音源を入れます。音源名は「曲名_000」または「曲名_001」からの3桁連番です。末尾の .wav は省略でき、大文字と小文字にも対応します。最大99曲・各曲120パートで、欠番や重複がある曲は除外されます。RezまたはCoreのリセットで離脱距離以外の予約・再生順・設定を初期化します。</p>
+      <p data-i18n="o1_setup">専用リンクセットのルートプリムに現行のCore・UIの2本と音源を入れます。音源名は「曲名_000」または「曲名_001」からの3桁連番です。末尾の .wav は省略でき、大文字と小文字にも対応します。最大100曲・各曲120パートで、欠番や重複がある曲は除外されます。RezまたはCoreのリセットで離脱距離以外の予約・再生順・設定を初期化します。</p>
       <table>
         <thead>
           <tr>
@@ -195,14 +217,17 @@
           </tr>
         </thead>
         <tbody>
-          <tr><td><span class="btn-pill">秒数 / Sec</span></td><td data-i18n="o_sec">全曲共通の区間秒数を、音源の分割秒数に合わせて2〜30秒で入力します。初期値は29.5秒です。有効な値を入力すると再生が停止します。</td></tr>
-          <tr><td><span class="btn-pill">待機- / Wait-</span>・<span class="btn-pill">待機+ / Wait+</span></td><td data-i18n="o_wait">先読み後、再生を始めるまでの待機時間を1〜20秒で調整します。初期値は3秒です。</td></tr>
-          <tr><td><span class="btn-pill">離脱距離 / Leave</span>・<span class="btn-pill">テスト / Test</span></td><td data-i18n="o_rad">離脱距離は1〜256mの整数で、初期値は20mです。音源半径は20m固定です。テストを押すとCoreのメモリ計測を開始し、再度押すと最大使用量と空き容量を表示します。</td></tr>
+          <tr><td><span class="btn-pill">秒数 / Sec</span></td><td data-i18n="o_sec">入力画面で2〜30秒を送信します。全曲共通の区間長を音源に合わせます。初期値は29.5秒です。有効な値を送信すると再生が停止します。</td></tr>
+          <tr><td><span class="btn-pill">待機- / Wait-</span>・<span class="btn-pill">待機+ / Wait+</span></td><td data-i18n="o_wait">待機-／待機+は先読み後の待機を1秒ずつ調整します。設定範囲は1〜20秒で、初期値は3秒です。</td></tr>
+          <tr><td><span class="btn-pill">離脱距離 / Leave</span></td><td data-i18n="settings_leave">入力画面で1〜256mの整数を送信します。初期値は20mです。再生を操作した人がこの距離に達するかSIMを離れると停止します。音源半径は20m固定です。保存された値はCoreのリセット後も復元します。</td></tr>
+          <tr><td><span class="btn-pill">テスト / Test</span></td><td data-i18n="settings_test">1回押すとCoreのメモリ計測を開始し、もう一度押すと最大使用量と現在の空き容量がオーナーチャットに出ます。</td></tr>
           <tr><td><span class="btn-pill">表示 / Text</span></td><td data-i18n="o_txt">本体上の文字を切り替えます。初期値は表示です。メニューと本体上の曲名の上限はCoreの NOW_PLAYING_TITLE_BYTES で調整できます。初期値はUTF-8で64バイト、範囲は1〜64バイトです。</td></tr>
           <tr><td><span class="btn-pill">再読込 / Reload</span></td><td data-i18n="o_reload">再生を停止し、同じプリムの音源を再検索します。</td></tr>
           <tr><td><span class="btn-pill">🔼戻る / Back</span>・<span class="btn-pill">❌️閉じる / Close</span></td><td data-i18n="o_back">「🔼戻る」は1階層上のリストに戻ります。「❌️閉じる」はメニューを閉じます。</td></tr>
         </tbody>
       </table>
+      <h3 data-i18n="input_sub">4.1 入力画面と確認</h3>
+      <p data-i18n="input_help">「秒数」は小数可（例 29.5）、「離脱距離」は整数のみ（例 30）です。入力欄に値だけを入力して送信すると設定画面に戻ります。設定画面の「区間」と「離脱距離」で反映を確認できます。入力を取り消したあとに操作するには、本体へ再度タッチします。</p>
     </section>
 
     <section>
@@ -212,16 +237,47 @@
         <li data-i18n="o2_2">操作が届かないときは、本体から20m未満に近づいて再度タッチしてください。</li>
         <li data-i18n="o2_3">曲が一覧に出ないときは、Core・UI・音源が同じルートプリムにあるか、音源名が連番かを確認して、再読込してください。</li>
         <li data-i18n="o2_4">音が出ないときは、ビューアのマスター音量・効果音と、Windowsの出力デバイスやVoiceMeeterの出力先を確認してください。</li>
+        <li data-i18n="o2_memory">低メモリで読込が止まった場合はオーナーチャットを確認してください。Stack-Heap Collision が出た場合は、直前のログと、そのときに押したボタンや再生中の区間を記録してください。</li>
       </ul>
     </section>
 
-    <footer data-i18n="footer">Elfen-Musikwerk v0.9.23 取扱説明書</footer>
+    <footer data-i18n="footer">Elfen-Musikwerk v0.9.43 取扱説明書</footer>
   </div>
 
   <script>
     const TEXT = {
       ja: {
-        title: "Elfen-Musikwerk v0.9.23 取扱説明書",
+        list_settings: "オーナー専用の設定へ進みます。離脱距離と秒数にはさらに入力画面があります。",
+        list_all: "読み込み済みの全曲を一覧順にセットリストへ登録し、この画面に留まります。再生開始はメインの ⏯️ です。",
+        list_single: "曲を1つ選ぶ画面へ進みます。曲番号を押すとセットリストがその1曲になり、メインに戻ります。",
+        list_queue: "複数曲を追加・解除する画面へ進みます。番号を押すたびにその曲の予約が切り替わります。",
+        list_guide: "メインとリストの両方から開けます。ビューアの確認画面で許可するとブラウザーに取説が開きます。取り消したあとに操作を続けるには本体へ再度タッチします。",
+        list_license: "ルートプリム内の license ノートカードを読み、押した本人のチャットに内容を表示します。カードがなければ「-」と表示します。",
+        list_im: "登録済みの予約曲を予約番号順に1曲1通で本人へ送ります。先頭には Mode・Songs・リピート状態を表示し、ASCIIの ~ 20文字で囲みます。全曲の送信後も同じ区切り線を送ります。予約が空の場合は全曲を一覧順に送ります。音源がない場合や読込中で送れる曲がない場合は、案内を表示します。再生を始めても送信を先頭からやり直すことはありません。",
+        list_clear: "セットリストを空にします。空のまま新規再生すると全曲が対象です。再生中の順番は次の新規再生まで維持します。",
+        list_back: "メインに1階層戻ります。",
+        list_close: "メニューを閉じます。再生は続きます。",
+        picker_number: "ページ内の曲番号です。単曲ではその曲だけを登録してメインへ戻ります。予約では追加・解除して同じページに留まります。曲名の前の [数字] は手動で登録した予約番号です。未選択の全曲再生では付きません。再生順の番号は表示しません。",
+        picker_page: "前後のページへ移動します。先頭ページの前は最後、最後の次は先頭です。",
+        picker_clear: "予約をすべて解除し、今のページを表示し直します。単曲画面でも使えます。",
+        picker_im: "表示中のページにかかわらず、セットリスト全体を予約番号順に送ります。押したあとも同じページに留まります。",
+        picker_back: "リストに戻ります。メインへはリストでもう一度戻るを押します。",
+        picker_close: "曲選びを閉じます。登録済みの予約は保持します。",
+        picker_intro: "単曲と予約には共通のページ操作があります。1ページは最大6曲で、曲名が長い場合は少なく表示されます。読込中に開いた場合は完了後に曲一覧が表示されます。",
+        list_sub: "3.1 リストの全ボタン",
+        picker_sub: "3.2 単曲・予約の曲選び",
+        m_guide: "メインとリストの両方から開けます。ビューアの確認画面で許可するとブラウザーに取説が開きます。取り消したあとに操作を続けるには本体へ再度タッチします。",
+        settings_leave: "入力画面で1〜256mの整数を送信します。初期値は20mです。再生を操作した人がこの距離に達するかSIMを離れると停止します。音源半径は20m固定です。保存された値はCoreのリセット後も復元します。",
+        settings_test: "1回押すとCoreのメモリ計測を開始し、もう一度押すと最大使用量と現在の空き容量がオーナーチャットに出ます。",
+        input_sub: "4.1 入力画面と確認",
+        input_help: "「秒数」は小数可（例 29.5）、「離脱距離」は整数のみ（例 30）です。入力欄に値だけを入力して送信すると設定画面に戻ります。設定画面の「区間」と「離脱距離」で反映を確認できます。入力を取り消したあとに操作するには、本体へ再度タッチします。",
+        o2_memory: "低メモリで読込が止まった場合はオーナーチャットを確認してください。Stack-Heap Collision が出た場合は、直前のログと、そのときに押したボタンや再生中の区間を記録してください。",
+        m_nav: "再生中または一時停止中は、確定済みの演奏順の前後へ切り替えます。停止中は ⏭️ が現在のセットリストの先頭、⏮️ が末尾から再生します。",
+        o_sec: "入力画面で2〜30秒を送信します。全曲共通の区間長を音源に合わせます。初期値は29.5秒です。有効な値を送信すると再生が停止します。",
+        o_wait: "待機-／待機+は先読み後の待機を1秒ずつ調整します。設定範囲は1〜20秒で、初期値は3秒です。",
+        m_rep: "オフ → 🔁1 → 🔁全 の順に切り替えます。🔁1 は現在の曲、🔁全 はセットリストを繰り返します。",
+        m_list: "曲選び、予約、手動IM、ライセンス、取説、設定の入口です。⚙️設定とその中の操作はオーナー限定です。訪問者も選曲・再生・音量・ランダム・リピートを操作できます。",
+        title: "Elfen-Musikwerk v0.9.43 取扱説明書",
         subtitle: "かんたん操作ガイド（ユーザー向け／オーナー向け）",
         user_banner: "ユーザー向け（聴く・選ぶ・並べる）",
         owner_banner: "オーナー向け（管理・調整・困ったとき）",
@@ -231,25 +287,14 @@
         u1_3: "本体から20m未満で操作してください。再生を開始・再開した人、または曲を前後に切り替えた人が設定距離以上離れるかSIMを離れると停止します。",
         u2_h: "2. メイン画面でできること",
         th_btn: "ボタン", th_do: "できること",
-        m_play: "選んだセットリストを再生します。選曲していなければ全曲を再生します。新規再生の前に、⏯️ を押した本人だけに再生方式・リピート・曲数と初回の演奏順をIMで送ります。順次は登録順、ランダムは抽選後の順です。再開・周回時は再送しません。長いリストは分割するため開始まで時間がかかります。空きメモリが少ない場合は通知を途中で切り上げるか省略します。",
+        m_play: "選んだセットリストを再生します。選曲していなければ全曲を再生します。一覧は「📥️リストIM」を押したときに送ります。再生を開始しても、送信中の一覧はその順番のまま続きます。",
         m_pause: "一時停止します。⏯️ で一時停止したパートの先頭から再開します。",
         m_stop: "停止します。次の ⏯️ は現在のセットリストで新しく再生を始めます。",
-        m_nav: "前の曲・次の曲に切り替えます。",
         m_vol: "音量は10〜100%の範囲で10ポイントずつ調整します。初期値は100%です。",
-        m_rep: "オフ → 🔂一曲 → 🔁全曲の順に切り替えます。🔂一曲は現在の曲、🔁全曲は選んだセットリストを繰り返します。",
-        m_shuf: "再生対象が3曲以上で切り替えられます。ランダムでは再生開始時と全曲リピートの次の周回で曲順を抽選します。一時停止からの再開では曲順を維持し、曲内のパートは常に連番順です。予約編集中に1〜2曲になっても設定を保持し、その曲数で新しく再生を始めると解除します。",
-        m_list: "曲の選択、再生順、取説の入口を開きます。",
-        m_set: "音量・ランダム・リピートと設定画面の操作はオーナー限定です。訪問者も選曲・再生できます。",
+        m_shuf: "選曲していなくても切り替えられます。再生対象が2曲以上なら、再生開始時と全曲リピートの次の周回で曲順を抽選します。1曲の場合も設定は保持されます。一時停止からの再開では曲順を維持し、曲内のパートは連番順です。",
         m_close: "メニューを閉じて自動再表示を止めます。再生は続きます。",
         u3_h: "3. リスト画面と曲選び",
-        u3_1: "「📋️リスト」→「🎵単曲」→ 曲番号で、その1曲だけを登録します。メイン画面で ⏯️ を押して開始します。",
-        u3_2: "「📋️リスト」→「☑予約」で曲番号を押すと追加・解除できます。曲名の前の [数字] は予約順です。再生中の編集は次の新規再生から反映されます。すぐに反映するには「🔼戻る」→「🔼戻る」でメイン画面に戻り、⏹️ で停止してから ⏯️ を押します。",
-        u3_3: "「全曲」は一覧順で全曲を予約します。「クリア」は予約を空にします。予約が空のときに ⏯️ を押すと全曲が再生対象になります。",
-        u3_4: "☑予約は曲名を全文表示し、1ページ最大6曲です。長い曲名がある場合はページを分けます。「◀前頁」「▶次頁」で移動します。読込中に開くと、完了後に一覧を表示します。",
         o1_h: "4. 設定画面のボタン",
-        o_sec: "全曲共通の区間秒数を、音源の分割秒数に合わせて2〜30秒で入力します。初期値は29.5秒です。有効な値を入力すると再生が停止します。",
-        o_wait: "先読み後、再生を始めるまでの待機時間を1〜20秒で調整します。初期値は3秒です。",
-        o_rad: "離脱距離は1〜256mの整数で、初期値は20mです。音源半径は20m固定です。テストを押すとCoreのメモリ計測を開始し、再度押すと最大使用量と空き容量を表示します。",
         o_txt: "本体上の文字を切り替えます。初期値は表示です。メニューと本体上の曲名の上限はCoreの NOW_PLAYING_TITLE_BYTES で調整できます。初期値はUTF-8で64バイト、範囲は1〜64バイトです。",
         o_reload: "再生を停止し、同じプリムの音源を再検索します。",
         o_back: "「🔼戻る」は1階層上のリストに戻ります。「❌️閉じる」はメニューを閉じます。",
@@ -258,13 +303,42 @@
         o2_2: "操作が届かないときは、本体から20m未満に近づいて再度タッチしてください。",
         o2_3: "曲が一覧に出ないときは、Core・UI・音源が同じルートプリムにあるか、音源名が連番かを確認して、再読込してください。",
         u2_status: "メイン画面のアイコンは ⏳ 読込・準備中、▶️ 再生中、⏸️ 一時停止、⏹️ 停止を示します。メニューと本体上の文字には P（再生段階）、C（曲内の区間番号）、V（音量）、R（音源半径20m固定）が表示されます。曲名や区間番号などが変わると、操作中のメニューを自動で再表示します。",
-        u3_5: "「📖取説」はメインとリストの両方から開けます。「📥️リストIM」は予約曲を登録順に本人へ送ります。「ライセンス」は同じプリムのノートカード「license」の内容を本人のチャットに表示します。カードがない場合は「-」と表示します。",
-        o1_setup: "専用リンクセットのルートプリムに現行のCore・UIの2本と音源を入れます。音源名は「曲名_000」または「曲名_001」からの3桁連番です。末尾の .wav は省略でき、大文字と小文字にも対応します。最大99曲・各曲120パートで、欠番や重複がある曲は除外されます。RezまたはCoreのリセットで離脱距離以外の予約・再生順・設定を初期化します。",
+        o1_setup: "専用リンクセットのルートプリムに現行のCore・UIの2本と音源を入れます。音源名は「曲名_000」または「曲名_001」からの3桁連番です。末尾の .wav は省略でき、大文字と小文字にも対応します。最大100曲・各曲120パートで、欠番や重複がある曲は除外されます。RezまたはCoreのリセットで離脱距離以外の予約・再生順・設定を初期化します。",
         o2_4: "音が出ないときは、ビューアのマスター音量・効果音と、Windowsの出力デバイスやVoiceMeeterの出力先を確認してください。",
-        footer: "Elfen-Musikwerk v0.9.23 取扱説明書"
+        footer: "Elfen-Musikwerk v0.9.43 取扱説明書"
       },
       en: {
-        title: "Elfen-Musikwerk v0.9.23 User Guide",
+        list_settings: "Opens owner-only settings. Leave and Sec each open a separate input dialog.",
+        list_all: "Queues every loaded track in catalog order and stays on this screen. Press ⏯️ on Main to start playback.",
+        list_single: "Opens the single-track picker. Press a number to replace the setlist with that track and return to Main.",
+        list_queue: "Opens the queue picker. Press a number to add or remove that track.",
+        list_guide: "Available from Main and List. Accept the viewer prompt to open the guide in your browser. Touch the player again to return to the controls after dismissing the prompt.",
+        list_license: "Reads the license notecard from the root prim and shows its contents in the requesting avatar’s private chat. A missing card is shown as a dash.",
+        list_im: "Sends one IM per queued track in queue order. The header shows Mode, Songs and repeat, framed by lines of 20 ASCII tildes. The same line closes the list after the last track. With no tracks selected, it sends all loaded tracks in catalog order. If no tracks are available, it shows a status message instead. Starting playback does not restart the IM sequence.",
+        list_clear: "Clears the setlist. A new run with an empty setlist plays every track. An active run keeps its current order until a new run starts.",
+        list_back: "Returns one level to Main.",
+        list_close: "Closes the menu. Playback continues.",
+        picker_number: "Numbers refer to the current page. Single queues just that track and returns to Main. Queue adds or removes the track and stays on the page. A number in brackets shows a manually queued track’s position. Default all-track playback adds no bracketed numbers. Playback order is not shown here.",
+        picker_page: "Moves to the previous or next page. The pages wrap at both ends.",
+        picker_clear: "Clears the setlist and refreshes the current page. This also works in the Single picker.",
+        picker_im: "Sends the entire current setlist in queue order, across all pages. The picker stays on the current page.",
+        picker_back: "Returns to List. Press Back there to return to Main.",
+        picker_close: "Closes the picker and keeps the existing queue.",
+        picker_intro: "Single and Queue share the same page controls. Each page holds up to six tracks, with fewer when titles are long. The picker opens when loading finishes if requested during a scan.",
+        list_sub: "3.1 List Buttons",
+        picker_sub: "3.2 Single and Queue Pickers",
+        m_guide: "Available from Main and List. Accept the viewer prompt to open the guide in your browser. Touch the player again to return to the controls after dismissing the prompt.",
+        settings_leave: "Submit a whole number from 1 to 256 m. The default is 20 m. Playback stops if the operator reaches that distance or leaves the region. The sound radius stays fixed at 20 m. The saved value survives a Core reset.",
+        settings_test: "Press once to start Core memory profiling. Press again to report peak usage and current free bytes in owner chat.",
+        input_sub: "4.1 Input Dialogs and Confirmation",
+        input_help: "Sec accepts decimals such as 29.5. Leave accepts whole numbers such as 30. Enter only the number and submit to return to Settings. Check Clip or Leave in the Settings dialog to confirm the value. Touch the player again to resume controls after cancelling.",
+        o2_memory: "If a low-memory warning stops the scan, check owner chat. For Stack-Heap Collision, keep the preceding log lines and record the button pressed or the clip playing at the time.",
+        m_nav: "Moves within the current playback order while playing or paused. When stopped, ⏭️ starts at the first track of the current setlist and ⏮️ starts at the last.",
+        o_sec: "Submit 2 to 30 seconds in the input dialog. This shared clip length should match the audio clips. The default is 29.5 seconds. Submitting a valid value stops playback.",
+        o_wait: "Wait- and Wait+ change the pre-play buffer wait by one second. The range is 1 to 20 seconds, with a default of 3.",
+        m_rep: "Cycles through Off, 🔁1 and 🔁全. 🔁1 repeats the current track. 🔁全 repeats the setlist.",
+        m_list: "Opens track picking, queue, manual IM, license, guide and settings. Only Settings and its controls are owner-only. Visitors can select and play tracks, adjust volume, and change random and repeat modes.",
+        title: "Elfen-Musikwerk v0.9.43 User Guide",
         subtitle: "Simple guide for users and owners",
         user_banner: "For Users (Listen, Pick & Queue)",
         owner_banner: "For Owners (Setup, Tuning & Help)",
@@ -274,25 +348,14 @@
         u1_3: "Stay less than 20 m from the player. Playback stops if the person who started, resumed or skipped playback reaches the leave distance or leaves the region.",
         u2_h: "2. Main Screen Buttons",
         th_btn: "Button", th_do: "What It Does",
-        m_play: "Plays the selected setlist. If no tracks are selected, it plays every track. Before playback, only the person who pressed ⏯️ receives an IM with the mode, repeat setting, count and first pass in queue or shuffled order. Resume and repeat do not resend it. Long lists use multiple IMs and delay playback. Low memory may shorten or skip the notice.",
+        m_play: "Play the selected tracks, or all tracks if none are selected. Use List IM to send the queue. Starting playback leaves any current IM sequence in progress.",
         m_pause: "Pauses playback. Press ⏯️ to resume from the beginning of the paused clip.",
         m_stop: "Stops playback. The next ⏯️ starts a new run of the current setlist.",
-        m_nav: "Moves to the previous or next track.",
         m_vol: "Adjusts volume from 10% to 100% in 10-percentage-point steps. The default is 100%.",
-        m_rep: "Cycles through Off, 🔂 1-Track and 🔁 All. 1-Track repeats the current track. All repeats the selected setlist.",
-        m_shuf: "Available with at least three tracks. Random mode shuffles at the start of playback and each Repeat All pass. Resuming keeps the order, and clips always play in numerical order. Queue edits that leave one or two tracks preserve the setting until a new run starts with that track count.",
-        m_list: "Opens song selection, queue controls and the guide link.",
-        m_set: "Only the owner can adjust volume, random mode, repeat and settings. Visitors can select and play tracks.",
+        m_shuf: "You can toggle Random before choosing tracks. With two or more playback tracks, it shuffles at the start of playback and at the start of each Repeat All pass. With one track, the setting is kept. Resuming keeps the playback order, and clips always play in numerical order.",
         m_close: "Closes the menu and stops it from reopening automatically. Playback continues.",
         u3_h: "3. List & Track Picking",
-        u3_1: "Choose 📋 List → 🎵 Single → track number to replace the queue with one track. Press ⏯️ to start.",
-        u3_2: "Choose 📋 List → ☑ Queue and press a track number to add or remove it. Bracketed numbers show queue positions. Edits take effect on the next new run. To apply them immediately, press Back → Back, then ⏹️ and ⏯️.",
-        u3_3: "All queues every track in catalog order. Clear empties the queue. Pressing ⏯️ with an empty queue plays all tracks.",
-        u3_4: "☑ Queue shows full names and fits up to six tracks per page, with fewer when names are long. Use ◀ Prev or ▶ Next to browse. If selected while loading, the list opens when loading finishes.",
         o1_h: "4. Settings Buttons",
-        o_sec: "Enter a shared clip length of 2–30 seconds to match the audio clips. The default is 29.5 seconds. Submitting a valid value stops playback.",
-        o_wait: "Sets the pre-play buffer wait from 1 to 20 seconds. The default is 3 seconds.",
-        o_rad: "Enter a whole number from 1 to 256 m (default 20). Sound radius stays at 20 m. Press Test to start Core memory profiling and press again to report peak usage and free bytes.",
         o_txt: "Toggles floating text, which is visible by default. NOW_PLAYING_TITLE_BYTES in Core sets the track name limit in menus and floating text. Its default is 64 UTF-8 bytes and its range is 1–64 bytes.",
         o_reload: "Stops playback and rescans sounds in the same prim.",
         o_back: "Back returns one level to List. Close dismisses the menu.",
@@ -301,10 +364,9 @@
         o2_2: "If controls do not respond, move within 20 m of the player and touch it again.",
         o2_3: "If tracks are missing, check that Core, UI and the sounds are in the same root prim and that clip names use consecutive numbers. Then select Reload.",
         u2_status: "The main menu icon shows ⏳ loading or preparing, ▶️ playing, ⏸️ paused or ⏹️ stopped. Menus and floating text show P (playback phase), C (clip number), V (volume) and R (fixed sound radius of 20 m). The open menu reappears when playback information such as the title or clip number changes.",
-        u3_5: "Open Guide from Main or List. List IM sends you the queue in registration order. License shows the license notecard in private chat, or a dash if missing.",
-        o1_setup: "Place the current Core and UI scripts and the sounds in the root prim of a dedicated linkset. Use consecutive three-digit clip names starting at Track_000 or Track_001. The .wav extension is optional and case-insensitive. The player supports up to 99 tracks with 120 clips each and skips tracks with missing or duplicate clip numbers. Rezzing the player or resetting Core clears the queue and playback order and restores defaults except the leave distance.",
+        o1_setup: "Place the current Core and UI scripts and the sounds in the root prim of a dedicated linkset. Use consecutive three-digit clip names starting at Track_000 or Track_001. The .wav extension is optional and case-insensitive. The player supports up to 100 tracks with 120 clips each and skips tracks with missing or duplicate clip numbers. Rezzing the player or resetting Core clears the queue and playback order and restores defaults except the leave distance.",
         o2_4: "If playback is silent, check the viewer’s master and sound effects volumes and your Windows output or VoiceMeeter routing.",
-        footer: "Elfen-Musikwerk v0.9.23 User Guide"
+        footer: "Elfen-Musikwerk v0.9.43 User Guide"
       }
     };
 

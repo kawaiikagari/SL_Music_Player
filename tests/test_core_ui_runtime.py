@@ -2,6 +2,11 @@
 import asyncio
 from test_touch_runtime import OWNER, VISITOR, REPO, World
 
+IM_RULE = '~' * 20
+
+def track_messages(messages):
+    return [entry for entry in messages if not entry[1].startswith(IM_RULE)]
+
 class Pair:
     def __init__(self, sounds, language='ja', prior=False, version=None):
         def make(name):
@@ -13,7 +18,7 @@ class Pair:
             return World((REPO / file).read_bytes(), sounds=sounds, language=language)
         self.core, self.ui = make('Core'), make('UI')
         self.ims = []
-        self.core.script.builtin_funcs['llInstantMessage'] = lambda av, msg: self.ims.append((av,msg))
+        self.ui.script.builtin_funcs['llInstantMessage'] = lambda av, msg: self.ims.append((av,msg))
         self.bus = []
         self.reads = []
         self.core.data.update({'SL_Music_Player.cfg': 'junk'*4000, 'Other.setting': 'keep'})
@@ -27,7 +32,7 @@ class Pair:
         b['llLinksetDataDelete'] = lambda k: 0 if self.core.data.pop(k,None) is not None else 4
 
     async def drain(self):
-        for _ in range(100):
+        for _ in range(300):
             if not self.bus:
                 return
             num, msg, who = self.bus.pop(0)
@@ -68,26 +73,25 @@ async def individual_repeat(lang):
     await w.ui.click()
     await w.drain()
     random = '🔀ランダム' if jp else '🔀 Random'
-    unavailable = '— ランダム' if jp else '— Random'
     repeat = '🔁リピート' if jp else '🔁 Repeat'
     await w.button(random)
-    assert core.gRandom and random in w.ui.dialogs[-1][1]
+    assert core.gRandom and "Mode: 🔀" in w.ui.dialogs[-1][1]
     await w.button(random)
-    assert not core.gRandom and random not in w.ui.dialogs[-1][1]
+    assert not core.gRandom and "Mode: Seq." in w.ui.dialogs[-1][1]
     await w.button(random)
     assert core.gRandom
     await w.button(repeat)
     assert core.gRepeat == 1
-    assert ('🔂一曲' if jp else '🔂 1-Track') in w.ui.dialogs[-1][1]
+    assert '🔁1' in w.ui.dialogs[-1][1]
     await w.button('📋️リスト' if jp else '📋 List')
     await w.button('🎵単曲' if jp else '🎵 Single')
     await w.button('2')
     assert not core.gPhase and core.gSetList == 'B'
     await w.button('⏯️')
-    assert core.gSetList == 'B' and not core.gRandom and not core.gRunRandom
-    assert w.ui.dialogs[-1][2][1] == unavailable
-    await w.button(unavailable)
-    assert not core.gRandom and w.ui.dialogs[-1][2][1] == unavailable
+    assert core.gSetList == 'B' and core.gRandom and not core.gRunRandom
+    assert w.ui.dialogs[-1][2][1] == random
+    await w.button(random)
+    assert not core.gRandom and w.ui.dialogs[-1][2][1] == random
 
     for _ in range(325):
         await w.tick()
@@ -95,10 +99,10 @@ async def individual_repeat(lang):
             break
     assert w.core.played == ['Beta_000', 'Beta_001', 'Beta_000']
     assert core.gSelected == 1 and core.gOrder == 'B'
-    assert len(w.ims) == 1 and w.ims[0][1].splitlines()[2] == ('リピート：1曲' if jp else 'Repeat: One')
+    assert not w.ims
 
     await w.button(repeat)
-    assert ('🔁全曲' if jp else '🔁 All') in w.ui.dialogs[-1][1]
+    assert '🔁全' in w.ui.dialogs[-1][1]
     for _ in range(325):
         await w.tick()
         if len(w.core.played) >= 5:
@@ -106,7 +110,7 @@ async def individual_repeat(lang):
     assert w.core.played == ['Beta_000', 'Beta_001', 'Beta_000', 'Beta_001', 'Beta_000']
 
     await w.button(repeat)
-    assert ('リピート: オフ' if jp else 'Repeat: Off') in w.ui.dialogs[-1][1]
+    assert '🔁' not in w.ui.dialogs[-1][1]
     for _ in range(325):
         await w.tick()
         if core.gPhase == 0:
@@ -118,7 +122,7 @@ async def individual_repeat(lang):
     await w.button('🔼戻る' if jp else 'Back')
     await w.button('🔼戻る' if jp else 'Back')
     assert core.gSetList == 'BA' and not core.gRandom
-    assert w.ui.dialogs[-1][2][1] == unavailable
+    assert w.ui.dialogs[-1][2][1] == random
     await w.button('📋️リスト' if jp else '📋 List')
     await w.button('☑予約' if jp else '☑ Queue')
     await w.button('3')
@@ -127,7 +131,7 @@ async def individual_repeat(lang):
     assert core.gSetList == 'BAC' and not core.gRandom
     assert w.ui.dialogs[-1][2][1] == random
     await w.button(random)
-    assert core.gRandom and random in w.ui.dialogs[-1][1]
+    assert core.gRandom and "Mode: 🔀" in w.ui.dialogs[-1][1]
 
 
 async def reserved_random(lang):
@@ -147,26 +151,25 @@ async def reserved_random(lang):
     await w.button('1')
     await w.button('🔼戻る' if jp else 'Back')
     await w.button(back)
-    assert w.ui.dialogs[-1][2][1] == ('— ランダム' if jp else '— Random')
-    assert random not in w.ui.dialogs[-1][1]
+    assert w.ui.dialogs[-1][2][1] == random
+    assert "Mode: 🔀" in w.ui.dialogs[-1][1]
     await w.button(menus)
     await w.button(tracks)
     await w.button('3')
     await w.button('🔼戻る' if jp else 'Back')
     await w.button(back)
     assert w.core.script.gSetList == 'AC'
-    assert w.ui.dialogs[-1][2][1] == ('— ランダム' if jp else '— Random')
+    assert w.ui.dialogs[-1][2][1] == random
     await w.button(menus)
     await w.button(tracks)
     await w.button('4')
     await w.button('🔼戻る' if jp else 'Back')
     await w.button(back)
     assert w.core.script.gSetList == 'ACD'
-    assert random in w.ui.dialogs[-1][1], w.ui.dialogs[-1][1]
+    assert "Mode: 🔀" in w.ui.dialogs[-1][1], w.ui.dialogs[-1][1]
     await w.button('⏯️')
     assert w.core.script.gOrder == 'CDA'
-    assert w.ims[-1][1].splitlines()[1] == ('再生方式：ランダム' if jp else 'Mode: Random')
-    assert w.ims[-1][1].splitlines()[5:] == ['1. C','2. D','3. A']
+    assert not w.ims
     for _ in range(450):
         await w.tick()
         if w.core.played and w.core.script.gPhase == 0:
@@ -181,8 +184,8 @@ async def reserved_random(lang):
     await w.button(back)
     assert w.core.script.gSetList == 'AC' and w.core.script.gRandom
     await w.button('⏯️')
-    assert w.core.script.gOrder == 'AC'
-    assert not w.core.script.gRandom and not w.core.script.gRunRandom
+    assert w.core.script.gOrder == 'CA'
+    assert w.core.script.gRandom and w.core.script.gRunRandom
 
 
 async def now_playing_title(lang, version=None):
@@ -207,7 +210,8 @@ async def now_playing_title(lang, version=None):
         w = Pair([name], lang, version=version)
         hover = []
         core = w.core.script
-        core.builtin_funcs['llSetText'] = lambda label, color, alpha: hover.append(label)
+        display = w.ui.script if version is None else core
+        display.builtin_funcs['llSetText'] = lambda label, color, alpha: hover.append(label)
         await w.start()
         await w.ready()
         if limit is not None:
@@ -285,7 +289,7 @@ async def full_selection_titles(lang):
     assert w.core.played == [long_title + '_000']
 
 
-async def repeat_with_delayed_sound_queue(random):
+async def repeat_with_delayed_sound_queue(random, startup_delay):
     titles = [f'Track{i:02d}' for i in range(20)]
     parts = {title: [f'{title}_{part:03d}.WaV' for part in range(i % 2, i % 2 + 6)]
              for i, title in enumerate(titles)}
@@ -295,7 +299,6 @@ async def repeat_with_delayed_sound_queue(random):
     actual_end = None
     pending = None
     queue_enabled = False
-    first_request = True
     audible = []
     rejected = []
 
@@ -310,26 +313,21 @@ async def repeat_with_delayed_sound_queue(random):
                 actual_end += duration
 
     def play(name, volume):
-        nonlocal actual_end, pending, first_request
+        nonlocal actual_end, pending
         advance()
         w.core.played.append(name)
-        if first_request:
-            assert not queue_enabled, f'Queue enabled before requesting {name}'
-            first_request = False
-        else:
-            assert queue_enabled, f'Queue not enabled for subsequent part {name}'
+        assert queue_enabled, f'Queue disabled when requesting {name}'
         if actual_end is None:
             audible.append(name)
-            actual_end = w.core.now + duration + 0.75
+            actual_end = w.core.now + duration + startup_delay
         elif pending is None:
             pending = name
         else:
             rejected.append(name)
 
     def stop():
-        nonlocal actual_end, pending, first_request
+        nonlocal actual_end, pending
         actual_end = pending = None
-        first_request = True
 
     def set_queue(enabled):
         nonlocal queue_enabled
@@ -344,10 +342,17 @@ async def repeat_with_delayed_sound_queue(random):
     core.gSeconds = duration
     core.gRandom = random
     core.gRepeat = 2
-    await core.startSet('ABCDEFGHIJKLMNOPQRST', OWNER)
+    await core.startSet('ABCDEFGHIJKLMNOPQRST', OWNER, 0)
     first_order = core.gOrder
-    for _ in range(4800):
+    for tick in range(4800):
+        if tick % 4 == 0:
+            w.core.now += 0.09
+        prev_clip = core.gClip
+        was_queued = core.gQueuedClip == prev_clip + 1
+        boundary = core.gClipEnd
         await w.tick()
+        if was_queued and core.gClip == prev_clip + 1:
+            assert abs(core.gClipEnd - (boundary + duration)) < 0.001
         advance()
         if rejected or len(audible) == 240:
             break
@@ -357,14 +362,24 @@ async def repeat_with_delayed_sound_queue(random):
     assert (first_order != second_order) == bool(random)
     expected = [name for ref in first_order + second_order for name in parts[titles[ord(ref) - ord('A')]]]
     assert audible == expected
-    assert len(w.ims) == 1 and w.ims[0][0] == OWNER
-    assert w.ims[0][1].splitlines()[2] == "リピート：全曲"
-    assert w.ims[0][1].splitlines()[5:] == [
-        f'{i}. {titles[ord(ref)-65]}' for i, ref in enumerate(first_order, 1)]
+    assert not w.ims
+
+
+async def early_reservation():
+    w = Pair(['Track_000', 'Track_001', 'Track_002'])
+    await w.start()
+    await w.ready()
+    await w.core.script.startSet('A', OWNER, 0)
+    for _ in range(65):
+        await w.tick()
+        if len(w.core.played) == 2: break
+    assert w.core.played == ['Track_000', 'Track_001']
+    c = w.core.script
+    assert c.gClip == 0 and c.gQueuedClip == 1 and c.gClipEnd - w.core.now > 20
 
 
 async def schedule(lang):
-    titles = [f'{i:02d}東京🎵' * 4 for i in range(99)]
+    titles = [f'{i:02d}東京🎵' * 4 for i in range(100)]
     w = Pair([t + '_000' for t in titles], lang)
     await w.start()
     await w.ready()
@@ -372,20 +387,66 @@ async def schedule(lang):
     async def command(msg):
         w.bus.append((9001, msg, VISITOR))
         await w.drain()
-    for msg in ('RAND','REP','VOL-','LEAVE:55','WAIT+','TXT','SEC:5','RELOAD'):
+    for msg in ('LEAVE:55','WAIT+','TXT','SEC:5','RELOAD','TEST'):
         await command(msg)
     assert c.gReady and not c.gRandom and not c.gRepeat and c.gVolume == 1
-    assert c.gHover and c.OPERATOR_LIMIT == 20 and c.gSeconds == 29.5 and c.gCacheWait == 3
+    assert not c.gTesting and c.gHover and c.OPERATOR_LIMIT == 20 and c.gSeconds == 29.5 and c.gCacheWait == 3
+    await w.ui.click(VISITOR)
+    await w.drain()
+    jp = lang == 'ja'
+    async def visitor_button(label):
+        assert label in w.ui.dialogs[-1][2]
+        await w.ui.press(VISITOR, label)
+        await w.drain()
+    random = '🔀ランダム' if jp else '🔀 Random'
+    repeat = '🔁リピート' if jp else '🔁 Repeat'
+    await visitor_button(random)
+    assert c.gRandom
+    await visitor_button(random)
+    assert not c.gRandom
+    await visitor_button(repeat)
+    assert c.gRepeat == 1
+    await visitor_button(repeat)
+    assert c.gRepeat == 2
+    await visitor_button(repeat)
+    assert not c.gRepeat
+    await visitor_button('🔈️音量ー' if jp else '🔉 Vol-')
+    assert abs(c.gVolume - 0.9) < 0.001
+    await visitor_button('🔈️音量＋' if jp else '🔊 Vol+')
+    assert c.gVolume == 1
+    await visitor_button('📋️リスト' if jp else '📋 List')
+    await visitor_button('⚙️設定' if jp else '⚙️ Settings')
+    assert w.ui.script.gMode == 1 and w.ui.messages[-1][0] == VISITOR
     await w.ui.click(VISITOR)
     await w.drain()
     await w.ui.press(VISITOR,'⏯️')
     await w.drain()
-    assert len(w.ims) > 1 and not w.core.played
-    assert all(av == VISITOR and len(m.encode()) <= 900 for av,m in w.ims)
-    lines = '\n'.join(m for _,m in w.ims).splitlines()
-    assert lines[:5] == (['【演奏予定リスト】','再生方式：順次','リピート：なし','予約曲数：99曲','']
-                        if lang == 'ja' else ['Playback schedule','Mode: Sequential','Repeat: Off','Tracks: 99',''])
-    assert lines[5:] == [f'{i}. {t}' for i,t in enumerate(titles,1)]
+    assert not w.ims
+    list_button, im_button = ('📋️リスト', '📥️リストIM') if lang == 'ja' else ('📋 List', '📥 List IM')
+    await w.ui.press(VISITOR, list_button)
+    await w.drain()
+    await w.ui.press(VISITOR, im_button)
+    await w.drain()
+    assert not w.core.played
+    assert track_messages(w.ims) == [(VISITOR, f'{i}. {title}') for i, title in enumerate(titles, 1)]
+    heading = 'Mode: Seq.  Songs: 100'
+    assert w.ims[0][0] == VISITOR and w.ims[0][1].splitlines()[1] == heading
+    assert w.ims[0][1].splitlines()[::2] == [IM_RULE, IM_RULE]
+    assert w.ims[-1] == (VISITOR, IM_RULE)
+    w.ims.clear()
+    assert await c.saveSetList('HBA')
+    await command('STOP')
+    def play_after_header(av, msg):
+        w.ims.append((av, msg))
+        if len(w.ims) == 1:
+            w.bus.append((9001, 'PLAY', VISITOR))
+    w.ui.script.builtin_funcs['llInstantMessage'] = play_after_header
+    await w.ui.press(VISITOR, im_button)
+    await w.drain()
+    assert track_messages(w.ims) == [(VISITOR, f'{i}. {titles[index]}')
+                     for i, index in enumerate((7, 1, 0), 1)]
+    assert len(w.ims) == 5 and w.ims[-1] == (VISITOR, IM_RULE) and c.gPhase
+    assert await c.saveSetList(await c.allRefs())
     w.ims.clear()
     await command('PAUSE')
     await command('PLAY')
@@ -393,13 +454,14 @@ async def schedule(lang):
     await command('STOP')
     def memory_drop(av, msg):
         w.ims.append((av, msg))
-        w.core.free_memory = 5000
-    c.builtin_funcs['llInstantMessage'] = memory_drop
-    await command('PLAY')
-    assert len(w.ims) == 1 and c.gPhase
+        w.core.free_memory = 1400
+    w.ui.script.builtin_funcs['llInstantMessage'] = memory_drop
+    await w.ui.press(VISITOR, im_button)
+    await w.drain()
+    assert len(w.ims) == 1 and not track_messages(w.ims)
     await command('STOP')
     w.ims.clear()
-    w.core.free_memory = 6000
+    w.core.free_memory = 1400
     await command('PLAY')
     assert not w.ims and c.gPhase
     for _ in range(50):
@@ -411,7 +473,183 @@ async def schedule(lang):
     assert not c.gPhase
 
 
+async def low_memory_scan():
+    sounds = ['A_000', 'A_001', 'B_000', 'C_000']
+    limited = Pair([f'Track{i:03d}_{part:03d}' for i in range(100) for part in range(2)])
+    limited.core.free_memory = 1776
+    await limited.start()
+    for _ in range(450):
+        if limited.core.script.gReady: break
+        await limited.tick()
+    assert limited.core.script.gReady
+    assert await limited.core.script.trackCount() == 100
+    await limited.ui.click()
+    await limited.drain()
+    await limited.button('⏯️')
+    assert not limited.ims
+    await limited.button('📋️リスト')
+    await limited.button('📥️リストIM')
+    assert len(limited.ims) == 102 and limited.ims[-2:] == [(OWNER, '100. Track099'), (OWNER, IM_RULE)]
+    for _ in range(50):
+        await limited.tick()
+        if limited.core.played: break
+    assert limited.core.played == ['Track000_000']
+    for phase in (1, 2):
+        w = Pair(sounds)
+        await w.start()
+        c = w.core.script
+        await w.tick()
+        assert len(c.gCatalog)
+        while c.gScanPhase < phase:
+            await w.tick()
+        w.bus.append((9001, 'PLAY', OWNER))
+        await w.drain()
+        assert c.gPendingPlay == OWNER
+        w.core.free_memory = 1400
+        await w.tick()
+        assert c.gReady and not c.gCatalog and not c.gPhase
+        assert c.gPendingPlay != OWNER and not w.core.played
+        await c.requestPlay(OWNER)
+        assert 'low memory' in w.core.messages[-1][1]
+        assert any(f'low memory, phase={phase}' in str(m) for m in w.core.messages)
+        w.core.free_memory = 32000
+        w.bus.append((9001, 'RELOAD', OWNER))
+        await w.drain()
+        await w.ready()
+        assert len(c.gCatalog) == 3 and not c.gPhase
+        assert await c.utf8Bytes('ABC音😀') == 10
+
+
+async def im_header_symbols():
+    w = Pair(['A_000', 'B_000', 'C_000'])
+    hover = []
+    w.ui.script.builtin_funcs['llSetText'] = lambda label, *_: hover.append(label)
+    await w.start()
+    await w.ready()
+    await w.ui.click()
+    await w.drain()
+    await w.button('📋️リスト')
+    await w.button('全曲')
+    for random, repeat, expected in (
+        (0, 0, 'Mode: Seq.  Songs: 3'),
+        (0, 1, 'Mode: Seq.  Songs: 3  🔁1'),
+        (0, 2, 'Mode: Seq.  Songs: 3  🔁全'),
+        (1, 1, 'Mode: 🔀  Songs: 3  🔁1'),
+        (1, 2, 'Mode: 🔀  Songs: 3  🔁全'),
+    ):
+        w.core.script.gRandom = random
+        w.core.script.gRepeat = repeat
+        await w.core.script.pushStatus(1)
+        await w.drain()
+        assert w.ui.dialogs[-1][1].splitlines()[-1] == hover[-1].splitlines()[-1] == expected
+        w.ims.clear()
+        await w.button('📥️リストIM')
+        assert w.ims[0] == (OWNER, f'{IM_RULE}\n{expected}\n{IM_RULE}')
+        assert w.ims[-1] == (OWNER, IM_RULE)
+
+
+async def setlist_transport():
+    w = Pair(['A_000', 'A_001', 'B_000', 'C_000'])
+    await w.start()
+    await w.ready()
+    c = w.core.script
+
+    async def command(message):
+        w.bus.append((9001, message, OWNER))
+        await w.drain()
+
+    assert await c.saveSetList('CA')
+    await command('PREV')
+    assert c.gOrder == 'CA' and c.gRunPos == 1 and c.gSelected == 0
+    await command('NEXT')
+    assert c.gRunPos == 0 and c.gSelected == 2
+    w.core.nearby = False
+    await command('PREV')
+    assert c.gRunPos == 0 and c.gSelected == 2
+    w.core.nearby = True
+    await command('PAUSE')
+    assert await c.saveSetList('B')
+    await command('PLAY')
+    assert c.gOrder == 'CA' and c.gSelected == 2
+    await command('NEXT')
+    assert c.gOrder == 'CA' and c.gSelected == 0
+    await command('STOP')
+    assert not c.gOrder
+    await command('NEXT')
+    assert c.gOrder == 'B' and c.gSelected == 1
+    await command('STOP')
+    await command('RSV_CLR')
+    await command('NEXT')
+    assert c.gSetList == '' and c.gOrder == 'ABC' and c.gSelected == 0
+
+
+async def default_setlist_im():
+    w = Pair([f'Song{i:03d}_000' for i in range(1, 101)])
+    await w.start()
+    await w.ready()
+    await w.ui.click()
+    await w.drain()
+    await w.button('📋️リスト')
+    await w.button('📥️リストIM')
+    assert w.ims[0][1].splitlines()[1] == 'Mode: Seq.  Songs: 100'
+    assert track_messages(w.ims) == [(OWNER, f'{i}. Song{i:03d}') for i in range(1, 101)]
+    assert w.core.script.gSetList == ''
+    await w.button('🔼戻る')
+    await w.button('⏯️')
+    assert w.core.script.gOrder == w.ui.script.gSetList
+    assert w.core.script.gSetList == '' and 'SL_Music_Player.index' not in w.core.data
+    await w.button('📋️リスト')
+    await w.button('☑予約')
+    assert '1. Song001' in w.ui.dialogs[-1][1]
+    assert '[1] Song001' not in w.ui.dialogs[-1][1]
+    await w.button('2')
+    assert '2. [1] Song002' in w.ui.dialogs[-1][1]
+    assert len(w.core.script.gOrder) == 100
+    empty = Pair([])
+    await empty.start()
+    await empty.ready()
+    await empty.ui.click()
+    await empty.drain()
+    await empty.button('📋️リスト')
+    await empty.button('📥️リストIM')
+    assert not empty.ims and '送信できる曲がありません' in empty.ui.messages[-1][1]
+
+
+async def picker_with_low_core_memory():
+    titles = [f'Track|{i:02d}' for i in range(1, 17)]
+    w = Pair([title + '_000' for title in titles])
+    w.core.free_memory = 2422
+    await w.start()
+    await w.ready()
+    await w.ui.click()
+    await w.drain()
+    await w.button('📋️リスト')
+    await w.button('☑予約')
+    assert w.ui.script.gNames == titles[:6]
+    assert all(str(i) in w.ui.dialogs[-1][2] for i in range(1, 7))
+    await w.button('▶次頁')
+    await w.button('2')
+    assert w.core.script.gSetList == 'H'
+    await w.button('🔼戻る')
+    await w.button('🎵単曲')
+    assert w.ui.script.gNames == titles[:6]
+    await w.button('3')
+    assert w.core.script.gSetList == 'C'
+
+    await w.button('📋️リスト')
+    w.core.free_memory = 1400
+    await w.button('☑予約')
+    assert 'メモリ不足で曲一覧を表示できません' in w.ui.dialogs[-1][1]
+    assert not any(button.isdigit() for button in w.ui.dialogs[-1][2])
+
+
 async def tests():
+    await picker_with_low_core_memory()
+    await default_setlist_im()
+    await setlist_transport()
+    await im_header_symbols()
+    await early_reservation()
+    await low_memory_scan()
     w = Pair(['Song_000'])
     w.core.data['SLMP.leave'] = '30'
     await w.start()
@@ -429,15 +667,14 @@ async def tests():
         await w.drain()
         assert c.OPERATOR_LIMIT == meters
     assert await c.operatorNearby(OWNER)
-    def depart(*args):
-        w.ims.append(args)
-        c.builtin_funcs['llGetObjectDetails'] = lambda *_: []
-    c.builtin_funcs['llInstantMessage'] = depart
     w.bus.append((9001, 'PLAY', OWNER))
     await w.drain()
-    assert w.ims and not c.gPhase and not w.core.played
+    c.builtin_funcs['llGetObjectDetails'] = lambda *_: []
+    await w.tick()
+    assert not w.ims and not c.gPhase and not w.core.played
     for random in (0, 1):
-        await repeat_with_delayed_sound_queue(random)
+        for startup_delay in (0.25, 0.5, 0.75, 1.0):
+            await repeat_with_delayed_sound_queue(random, startup_delay)
     for lang in ('ja', 'en'):
         await schedule(lang)
         await individual_repeat(lang)
@@ -457,7 +694,7 @@ async def tests():
         w = Pair(sounds,lang)
         hover = []
         textboxes = []
-        w.core.script.builtin_funcs['llSetText'] = lambda label, color, alpha: hover.append(label)
+        w.ui.script.builtin_funcs['llSetText'] = lambda label, color, alpha: hover.append(label)
         w.ui.script.builtin_funcs['llTextBox'] = lambda *args: textboxes.append(args)
         await w.start()
         assert w.core.data == {'Other.setting':'keep'} and w.reads == ['SLMP.leave']
@@ -465,8 +702,8 @@ async def tests():
         await w.drain()
         jp = lang == 'ja'
         transport = ['⏹️', '⏸️', '⏯️', '⏮️', '⏭️']
-        main = (['🔁リピート','— ランダム','❌️閉じる','🔈️音量＋','🔈️音量ー','📖取説','⏮️','⏭️','📋️リスト']
-                if jp else ['🔁 Repeat','— Random','Close','🔊 Vol+','🔉 Vol-','📖 Guide','⏮️','⏭️','📋 List']) + transport[:3]
+        main = (['🔁リピート','🔀ランダム','❌️閉じる','🔈️音量＋','🔈️音量ー','📖取説','⏮️','⏭️','📋️リスト']
+                if jp else ['🔁 Repeat','🔀 Random','Close','🔊 Vol+','🔉 Vol-','📖 Guide','⏮️','⏭️','📋 List']) + transport[:3]
         menu = (['クリア','🔼戻る','❌️閉じる','📖取説','ライセンス','📥️リストIM','全曲','🎵単曲','☑予約','⚙️設定']
                 if jp else ['Clear','Back','Close','📖 Guide','License','📥 List IM','All','🎵 Single','☑ Queue','⚙️ Settings'])
         settings = (['再読込', '離脱距離', 'テスト', '秒数', '待機-', '待機+', '表示', '🔼戻る', '❌️閉じる']
@@ -506,6 +743,7 @@ async def tests():
         await w.button(main[8])
         assert w.ui.dialogs[-1][1].splitlines()[1] == hover[-1].splitlines()[1]
         assert w.ui.dialogs[-1][2] == menu
+        assert w.ui.dialogs[-1][1].splitlines()[-1] == hover[-1].splitlines()[-1] == 'Mode: Seq.  Songs: 0'
         await w.button(menu[4])
         assert w.ui.messages[-1] == (OWNER, '-')
         ui = w.ui.script
@@ -527,14 +765,17 @@ async def tests():
         assert len(w.core.script.gCatalog) == 20
         assert w.reads == ['SLMP.leave']
         assert w.ui.script.gPages == 4 and w.ui.script.gNames[:2] == titles[:2]
-        assert w.ui.script.gSetList == ''
+        assert len(w.ui.script.gSetList) == 20 and w.core.script.gSetList == ''
         assert w.ui.dialogs[-1][1].splitlines()[1] == hover[-1].splitlines()[1]
         assert w.ui.dialogs[-1][2] == (['クリア','📥️リストIM','❌️閉じる','◀前頁','🔼戻る','▶次頁'] if jp else
                                           ['Clear','📥 List IM','Close','◀ Prev','Back','▶ Next']) + list('456123')
         await w.button(menu[1])
         assert w.ui.dialogs[-1][2] == menu
         await w.button(menu[5])
-        assert sent[-1] == (OWNER, ('【予約リスト】' if jp else 'Queue') + '\n-')
+        assert len(sent) == 22 and sent[-1] == (OWNER, IM_RULE)
+        assert sent[0][1].splitlines()[1] == "Mode: Seq.  Songs: 20"
+        assert track_messages(sent) == [(OWNER, f'{i}. {title}') for i, title in enumerate(titles, 1)]
+        sent.clear()
         await w.button(menu[7])
         await w.button('2')
         assert not w.core.script.gPhase
@@ -544,7 +785,7 @@ async def tests():
         for _ in range(50):
             await w.tick()
             if w.core.played: break
-        assert w.ims and w.core.script.gTesting
+        assert not sent and w.core.script.gTesting
         assert w.core.played == ['曲|02_000.WaV']
         assert w.ui.script.gInfo == '曲|02'
         assert w.ui.dialogs[-1][1].startswith('▶️ 曲|02')
@@ -576,7 +817,7 @@ async def tests():
         await w.button(main[8])
         await w.button('☑予約' if jp else '☑ Queue')
         await w.button(menu[5])
-        assert sent[-1][0] == OWNER and sent[-1][1].endswith('1. 曲|02')
+        assert sent[-2:] == [(OWNER, '1. 曲|02'), (OWNER, IM_RULE)]
         page_buttons = w.ui.dialogs[-1][2]
         w.core.now = w.core.script.gClipEnd
         await w.tick()
@@ -609,59 +850,65 @@ async def tests():
         await w.core.script.pushStatus(1)
         await w.drain()
         assert len(w.ui.dialogs) == dialog_count
-    w = Pair(['Bad_000','Bad_002','Valid_001.WAV'] + [f'S{i}_000' for i in range(21)])
+    w = Pair(['Bad_000','Bad_002','Valid_001.WAV'] + [f'S{i}_000' for i in range(18)])
     await w.start()
     await w.ready()
     assert await w.core.script.trackIndex('Bad') == -1
     assert await w.core.script.trackIndex('Valid') >= 0
-    assert len(w.core.script.gCatalog) == 22
-    titles = [f'Song{i:02d}' for i in range(1, 101)]
+    assert len(w.core.script.gCatalog) == 19
+    titles = [f'Song{i:02d}' for i in range(1, 102)]
     w = Pair([title + '_000' for title in titles])
     await w.start()
     await w.ready()
     core = w.core.script
-    assert len(core.gCatalog) == 99 and core.gScanOverflow
+    assert len(core.gCatalog) == 100 and core.gScanOverflow
     await w.ui.click()
     await w.drain()
     await w.button('📋️リスト')
     await w.button('全曲')
-    assert len(set(core.gSetList)) == 99
-    assert '99|Song99|000' in w.core.data.values()
+    assert len(set(core.gSetList)) == 100
+    assert '100|Song100|000' in w.core.data.values()
+    saved_refs = core.gSetList
+    core.gSetList = ''
+    await core.restoreSelection()
+    assert core.gSetList == saved_refs
     await w.button('🎵単曲')
     await w.button('◀前頁')
-    assert w.ui.script.gPages == 17 and '[99] Song99' in w.ui.dialogs[-1][1]
-    await w.button('3')
+    assert w.ui.script.gPages == 17 and '[100] Song100' in w.ui.dialogs[-1][1]
+    await w.button('4')
     assert not w.core.script.gPhase
     await w.button('⏯️')
     for _ in range(50):
         await w.tick()
         if w.core.played: break
-    assert w.core.played == ['Song99_000']
+    assert w.core.played == ['Song100_000']
     w = Pair(['Alpha_000', 'Beta_000', 'Gamma_000'])
     await w.start()
     await w.ready()
     w.core.script.gRandom = 1
     w.core.script.gRepeat = 2
-    await w.core.script.startSet('ABC', OWNER)
+    await w.core.script.startSet('ABC', OWNER, 0)
     assert sorted(w.core.script.gOrder) == list('ABC')
     await w.core.script.saveSetList('B')
     w.core.script.gRunPos = 2
     last = 'ABC'.index(w.core.script.gOrder[2])
-    await w.core.script.prepareSong(last,0)
+    await w.core.script.playRunPosition(2, 0, 0)
     for _ in range(40):
         await w.tick()
-        if w.core.script.gNextFirst >= 0: break
+        if w.core.script.gNextFirst >= 0 and w.core.script.gPhase == 3: break
+    assert w.core.script.gPhase == 3
     first = w.core.script.gNextFirst
     assert first >= 0 and first != last
-    assert w.core.preloaded[-1] == w.core.sounds[first]
+    assert w.core.sounds[first] in w.core.preloaded
     w.core.now = w.core.script.gClipEnd + 2
     await w.tick()
-    assert w.core.script.gSelected == first and w.core.script.gWarmIndex == 1
+    assert w.core.script.gSelected == first
+    assert w.core.script.gWarmIndex == 1
     assert sorted(w.core.script.gOrder) == list('ABC') and w.core.script.gSetList == 'B'
     w.core.fail = True
     assert not await w.core.script.saveSetList('CA')
     assert w.core.script.gSetList == 'B'
-    print('v0.9.23 passed schedule, permissions, explicit start, delayed one-slot audio queue, two full 20-track rounds in sequential and random order, bilingual live dialogs, complete selection titles, and existing scan checks.')
-    print('v0.9.23 and v0.9.7.1 passed bilingual playback title and UTF-8 byte limit checks.')
+    print('v0.9.43 passed schedule, permissions, explicit start, delayed one-slot audio queue, two full 20-track rounds in sequential and random order, bilingual live dialogs, complete selection titles, and low-memory scan abort and reload.')
+    print('v0.9.43 and v0.9.7.1 passed bilingual playback title and UTF-8 byte limit checks.')
 
 asyncio.run(tests())
