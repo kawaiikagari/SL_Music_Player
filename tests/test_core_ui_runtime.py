@@ -397,17 +397,23 @@ async def repeat_with_delayed_sound_queue(random, startup_delay):
     assert not w.ims
 
 
-async def early_reservation():
+async def reservation_lead():
     w = Pair(['Track_000', 'Track_001', 'Track_002'])
     await w.start()
     await w.ready()
     await w.core.script.startSet('A', OWNER, 0)
-    for _ in range(65):
+    submitted = []
+    for _ in range(275):
+        before = len(w.core.played)
         await w.tick()
-        if len(w.core.played) == 2: break
-    assert w.core.played == ['Track_000', 'Track_001']
-    c = w.core.script
-    assert c.gClip == 0 and c.gQueuedClip == 1 and c.gClipEnd - w.core.now > 20
+        if len(w.core.played) > before >= 1:
+            c = w.core.script
+            assert c.gQueuedClip == c.gClip + 1
+            submitted.append(c.gClipEnd - w.core.now)
+        if len(submitted) == 2:
+            break
+    assert w.core.played == ['Track_000', 'Track_001', 'Track_002']
+    assert len(submitted) == 2 and all(7.75 <= remaining <= 8.0 for remaining in submitted)
 
 
 async def schedule(lang):
@@ -637,7 +643,7 @@ async def late_catalog_messages_are_ignored():
     await w.drain()
     assert not core.gReady and not core.gScanFailed
     await w.ready()
-    w.bus.append((9006, 'SB', old_scan))
+    w.bus.append((9006, 'S1|B', old_scan))
     await w.drain()
     assert core.gSetList == '' and await core.trackCount() == 2
 
@@ -743,7 +749,7 @@ async def rebuild_changed_setlist():
 
     await command('SEL:0')
     await command('PLAY')
-    for _ in range(40):
+    for _ in range(140):
         await w.tick()
         if core.gQueuedClip == 1:
             break
@@ -793,17 +799,170 @@ async def rebuild_changed_setlist():
     assert queued == ['B_000'] and core.gClipEnd > w.core.now
 
     await command('RSV_TOG:2')
-    assert core.gOrder == 'BC' and not queued
+    assert core.gOrder == 'BC' and queued == ['B_000']
     await command('PAUSE')
     w.library.free_memory = 1400
     await command('RSV_CLR')
     w.library.free_memory = free_memory
-    assert not core.gOrder and not core.gPhase and not queued
+    assert core.gOrder == 'BAC' and core.gPaused and not queued
     await command('PLAY')
-    assert core.gOrder == 'ABC' and core.gSelected == 0
+    assert core.gOrder == 'BAC' and core.gSelected == 1
     await command('SEL:2')
     await command('RSV_ALL')
-    assert core.gSetList == core.gOrder == 'ABC' and core.gClipEnd == 0
+    assert core.gSetList == 'ABC' and core.gOrder == 'CAB' and core.gClipEnd == 0
+
+
+async def update_the_queue_without_rewinding_a_retained_track():
+    w = Pair(['A_000', 'B_000', 'B_001', 'B_002', 'C_000', 'D_000'])
+    await w.start()
+    await w.ready()
+    c = w.core.script
+    pending = None
+    actual_end = None
+    audible = []
+
+    def advance_audio():
+        nonlocal pending, actual_end
+        if actual_end is None or w.core.now < actual_end:
+            return
+        if pending is None:
+            actual_end = None
+            return
+        audible.append(pending)
+        pending = None
+        actual_end += 29.5
+
+    def play(name, volume):
+        nonlocal pending, actual_end
+        advance_audio()
+        w.core.played.append(name)
+        if actual_end is None:
+            audible.append(name)
+            actual_end = w.core.now + 29.5
+        else:
+            assert pending is None
+            pending = name
+
+    def stop():
+        nonlocal pending, actual_end
+        advance_audio()
+        pending = actual_end = None
+
+    c.builtin_funcs['llPlaySound'] = play
+    c.builtin_funcs['llStopSound'] = stop
+
+    async def command(message):
+        w.bus.append((9001, message, OWNER))
+        await w.drain()
+
+    await command('SEL:0')
+    await command('RSV_TOG:1')
+    await command('RSV_TOG:2')
+    await command('PLAY')
+    for _ in range(450):
+        await w.tick()
+        advance_audio()
+        if c.gSelected == 1 and c.gClip == 1 and c.gQueuedClip == 2:
+            break
+    assert w.core.played == ['A_000', 'B_000', 'B_001', 'B_002']
+    boundary = c.gClipEnd
+    await command('RSV_TOG:2')
+    await command('RSV_TOG:3')
+    w.bus.append((9006, f'S{c.gEditsApplied}|ABD', c.gScanRequest))
+    await w.drain()
+    assert c.gOrder == 'ABD' and c.gRunPos == 1
+    assert c.gClip == 1 and c.gQueueInvalidated and c.gClipEnd == boundary
+    assert pending == 'B_002' and audible[-1] == 'B_001'
+    for _ in range(40):
+        await w.tick()
+        advance_audio()
+        if c.gPhase == 2:
+            break
+    assert pending is None and audible[-1] == 'B_001'
+    assert c.gClip == 2 and c.gQueuedClip == -1 and c.gClipEnd == 0
+    assert w.ui.script.gQueueUpdating and not c.gQueueInvalidated and c.gQueueRestart
+    for _ in range(220):
+        await w.tick()
+        advance_audio()
+        if w.core.played[-1] == 'D_000':
+            break
+    assert audible == ['A_000', 'B_000', 'B_001', 'B_002', 'D_000']
+
+    await command('STOP')
+    await command('SEL:1')
+    await command('PLAY')
+    for _ in range(140):
+        await w.tick()
+        if c.gQueuedClip == 1:
+            break
+    assert c.gQueuedClip == 1
+    w.core.now = c.gClipEnd
+    await command('RSV_TOG:3')
+    submissions = len(w.core.played)
+    await w.tick()
+    advance_audio()
+    assert c.gPhase == 3 and c.gClip == 1 and c.gQueuedClip == -1
+    assert len(w.core.played) == submissions and audible[-1] == 'B_001'
+    for _ in range(150):
+        await w.tick()
+        advance_audio()
+        if len(w.core.played) > submissions:
+            break
+    assert w.core.played[submissions:] == ['B_002'] and audible[-1] == 'B_002'
+    assert not w.ui.script.gQueueUpdating
+
+
+async def play_waits_for_the_queue_update():
+    w = Pair(['Alpha_000', 'Beta_000', 'Gamma_000'])
+    hover = []
+    w.ui.script.builtin_funcs['llSetText'] = lambda label, *_: hover.append(label)
+    await w.start()
+    await w.ready()
+    await w.ui.click()
+    await w.drain()
+    original_send = w.library.script.builtin_funcs['llMessageLinked']
+    held = []
+
+    def delay_edit_results(link, number, message, avatar):
+        if number == 9006 and message.startswith('S'):
+            held.append((number, message, avatar))
+        else:
+            original_send(link, number, message, avatar)
+
+    w.library.script.builtin_funcs['llMessageLinked'] = delay_edit_results
+    w.bus.extend([(9001, 'SEL:1', OWNER), (9001, 'SEL:2', OWNER)])
+    await w.drain()
+    assert len(held) == 2
+    warning = '⚠キュー更新中'
+    assert warning in hover[-1] and warning in w.ui.dialogs[-1][1]
+    await w.button('⏯️')
+    for _ in range(30):
+        await w.tick()
+    core = w.core.script
+    assert core.gPendingPlay == OWNER and not w.core.played
+    w.bus.append(held.pop(0))
+    await w.drain()
+    assert warning in hover[-1] and warning in w.ui.dialogs[-1][1]
+    assert core.gSetList == 'B' and not core.gPhase
+    w.bus.append(held.pop(0))
+    await w.drain()
+    assert warning not in hover[-1] and warning not in w.ui.dialogs[-1][1]
+    assert core.gSetList == core.gOrder == 'C'
+    for _ in range(40):
+        await w.tick()
+        if w.core.played:
+            break
+    assert w.core.played == ['Gamma_000']
+
+    await w.button('⏹️')
+    w.bus.append((9001, 'SEL:1', OWNER))
+    await w.drain()
+    await w.button('⏯️')
+    await w.button('⏹️')
+    w.bus.append(held.pop())
+    await w.drain()
+    assert not core.gPhase and core.gPendingPlay != OWNER and warning not in hover[-1]
+    assert w.core.played == ['Gamma_000']
 
 
 async def default_setlist_im():
@@ -831,7 +990,7 @@ async def default_setlist_im():
     await w.button('クリア')
     assert w.core.script.gSetList == ''
     assert len(w.core.script.gOrder) == 100
-    assert w.core.script.gSelected == 0
+    assert w.core.script.gSelected == 1 and w.core.script.gOrder.startswith('BA')
     empty = Pair([])
     await empty.start()
     await empty.ready()
@@ -875,8 +1034,10 @@ async def tests():
     await default_setlist_im()
     await setlist_transport()
     await rebuild_changed_setlist()
+    await update_the_queue_without_rewinding_a_retained_track()
+    await play_waits_for_the_queue_update()
     await im_header_symbols()
-    await early_reservation()
+    await reservation_lead()
     await low_memory_scan()
     await scan_batches_consecutive_parts()
     await rez_always_resets_scripts()
@@ -1142,7 +1303,7 @@ async def tests():
     w.library.fail = True
     assert not await w.seed_selection('CA')
     assert w.core.script.gSetList == 'B'
-    print('v0.9.52 passed schedule, permissions, explicit start, delayed one-slot audio queue, two full 20-track rounds in sequential and random order, bilingual live dialogs, complete selection titles, and low-memory scan abort and reload.')
-    print('v0.9.52 and v0.9.7.1 passed bilingual playback title and UTF-8 byte limit checks.')
+    print('v0.9.56 passed schedule, permissions, explicit start, delayed one-slot audio queue, two full 20-track rounds in sequential and random order, bilingual live dialogs, complete selection titles, and low-memory scan abort and reload.')
+    print('v0.9.56 and v0.9.7.1 passed bilingual playback title and UTF-8 byte limit checks.')
 
 asyncio.run(tests())

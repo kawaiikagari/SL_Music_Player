@@ -1,10 +1,11 @@
-// SL_Music_Player_UI | Version: v0.9.52
+// SL_Music_Player_UI | Version: v0.9.56
 // Put in the same prim as SL_Music_Player_Core.
 
 integer LINK_CMD = 9001;
 integer LINK_STATUS = 9002;
 integer LINK_LIST = 9003;
 integer LINK_TRACK_IM = 9004;
+string QUEUE_UPDATING_TEXT = "⚠キュー更新中";
 string IM_RULE = "~~~~~~~~~~~~~~~~~~~~";
 key gImRecipient = NULL_KEY;
 string gImOrder;
@@ -27,6 +28,7 @@ string gDetails;
 integer gRand = 0;
 integer gRep = 0;
 integer gReady;
+integer gQueueUpdating;
 integer gPlayback;
 key gViewer;
 integer gMenuOpen;
@@ -117,6 +119,7 @@ openMenu(key id, integer mode)
     gMenuOpen = TRUE;
     string detailsLine = "";
     if (gDetails != "") detailsLine = "\n" + gDetails;
+    if (gQueueUpdating) detailsLine = "\n" + QUEUE_UPDATING_TEXT + detailsLine;
 
     if (mode == 1)
     {
@@ -191,10 +194,10 @@ openMenu(key id, integer mode)
     if (mode == 2)
     {
         if (jp)
-            llDialog(id, "設定（オーナー限定） v0.9.52\n曲: " + gInfo + detailsLine + "\n区間: " + gSec + "秒（待機＝キャッシュバッファ）\n離脱距離: " + gLeave + "m",
+            llDialog(id, "設定（オーナー限定） v0.9.56\n曲: " + gInfo + detailsLine + "\n区間: " + gSec + "秒（待機＝キャッシュバッファ）\n離脱距離: " + gLeave + "m",
                 ["再読込", "離脱距離", "テスト", "秒数", "待機-", "待機+", "表示", "🔼戻る", "❌️閉じる"], gChannel);
         else
-            llDialog(id, "Settings (Owner Only) v0.9.52\nTrack: " + gInfo + detailsLine + "\nClip: " + gSec + "s (Wait = cache buffer)\nLeave: " + gLeave + "m",
+            llDialog(id, "Settings (Owner Only) v0.9.56\nTrack: " + gInfo + detailsLine + "\nClip: " + gSec + "s (Wait = cache buffer)\nLeave: " + gLeave + "m",
                 ["Reload", "Leave", "Test", "Sec", "Wait-", "Wait+", "Text", "Back", "Close"], gChannel);
         return;
     }
@@ -203,7 +206,7 @@ openMenu(key id, integer mode)
     if (!jp) randomButton = "🔀 Random";
 
     string playbackIcon = "⏹️";
-    if (!gReady || gPlayback == 1 || gPlayback == 2) playbackIcon = "⏳";
+    if (gQueueUpdating || !gReady || gPlayback == 1 || gPlayback == 2) playbackIcon = "⏳";
     else if (gPlayback == -1) playbackIcon = "⏸️";
     else if (gPlayback == 3) playbackIcon = "▶️";
     string heading = playbackIcon + " " + gInfo + detailsLine;
@@ -330,8 +333,11 @@ default
             integer phase = playback;
             if (phase < 0) phase = 0;
             string details = "P" + (string)phase + " C" + fieldAt(str, 12) + " V" + fieldAt(str, 4) + "% R:20m";
+            integer updating = (integer)fieldAt(str, 14);
+            integer queueChanged = updating != gQueueUpdating;
             integer playbackChanged = ready != gReady || playback != gPlayback || info != gInfo || details != gDetails;
             gReady = ready;
+            gQueueUpdating = updating;
             if (!ready)
             {
                 gImRecipient = NULL_KEY;
@@ -354,10 +360,15 @@ default
             gSetList = refs;
             if (modeChanged || gModeSummary == "")
                 gModeSummary = modeSummary(llStringLength(gSetList), gRand, gRep);
+            string hover = "";
+            if (gQueueUpdating) hover = QUEUE_UPDATING_TEXT;
             if ((integer)fieldAt(str, 13))
-                llSetText(gInfo + "\n" + gDetails + "\n" + gModeSummary,
-                    <0.9, 0.85, 0.65>, 1.0);
-            else llSetText("", ZERO_VECTOR, 0.0);
+            {
+                if (hover != "") hover += "\n";
+                hover += gInfo + "\n" + gDetails + "\n" + gModeSummary;
+            }
+            if (hover == "") llSetText("", ZERO_VECTOR, 0.0);
+            else llSetText(hover, <0.9, 0.85, 0.65>, 1.0);
             gLeave = fieldAt(str, 9);
             string sec = fieldAt(str, 7);
             if (sec != "") gSec = sec;
@@ -369,7 +380,7 @@ default
             }
             else if (id != NULL_KEY && id == gViewer && (gMode == 0 || gMode == 2))
                 openMenu(id, gMode);
-            else if ((playbackChanged || (modeChanged && (gMode == 0 || gMode == 1))) && gMenuOpen)
+            else if ((queueChanged || playbackChanged || (modeChanged && (gMode == 0 || gMode == 1))) && gMenuOpen)
             {
                 list d = llGetObjectDetails(gViewer, [OBJECT_POS]);
                 if (llGetListLength(d) == 1 && llVecDist(llGetPos(), llList2Vector(d, 0)) <= 20.0)

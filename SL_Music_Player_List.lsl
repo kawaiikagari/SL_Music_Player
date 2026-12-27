@@ -1,4 +1,4 @@
-// SL_Music_Player_List | Version: v0.9.52
+// SL_Music_Player_List | Version: v0.9.56
 // Catalog and saved selection, in the same root prim as Core and UI.
 
 string SET_KEY = "SL_Music_Player.index";
@@ -28,6 +28,7 @@ integer LINK_TRACK_IM = 9004;
 
 integer LINK_SCAN = 9005;
 integer LINK_CATALOG = 9006;
+integer LINK_LIST_OP = 9007;
 
 string noExt(string s)
 {
@@ -354,9 +355,50 @@ integer scanStep()
 updateSetList(string refs, key requester)
 {
     if (refs == gSetList) return;
-    if (saveSetList(refs))
-        llMessageLinked(LINK_THIS, LINK_CATALOG, "S" + gSetList, gRequest);
-    else llRegionSayTo(requester, 0, "リスト保存失敗 現状のリスト再生を継続します。");
+    if (!saveSetList(refs)) llRegionSayTo(requester, 0, "リスト保存失敗 現状のリスト再生を継続します。");
+}
+
+handleListOperation(string packet, key requester)
+{
+    if ((key)llGetSubString(packet, 0, 35) != gRequest) return;
+    string body = llGetSubString(packet, 37, -1);
+    integer separator = llSubStringIndex(body, "|");
+    if (separator < 1) return;
+    string edit = llGetSubString(body, 0, separator - 1);
+    string command = llGetSubString(body, separator + 1, -1);
+    if (edit == "0")
+    {
+        if (gReady) sendPage((integer)llGetSubString(command, 5, -1), requester);
+        return;
+    }
+    if (gReady && !gScanFailed)
+    {
+        if (command == "RSV_ALL")
+        {
+            string refs = allRefs();
+            if (refs != "") updateSetList(refs, requester);
+        }
+        else if (command == "RSV_CLR") updateSetList("", requester);
+        else
+        {
+            integer toggle = llGetSubString(command, 0, 7) == "RSV_TOG:";
+            integer indexStart = 4;
+            if (toggle) indexStart = 8;
+            integer idx = (integer)llGetSubString(command, indexStart, -1);
+            if (idx >= 0 && idx < trackCount())
+            {
+                string ref = llGetSubString(IDS, idx, idx);
+                if (!toggle) updateSetList(ref, requester);
+                else
+                {
+                    integer pos = llSubStringIndex(gSetList, ref);
+                    if (pos < 0) updateSetList(gSetList + ref, requester);
+                    else updateSetList(llDeleteSubString(gSetList, pos, pos), requester);
+                }
+            }
+        }
+    }
+    llMessageLinked(LINK_THIS, LINK_CATALOG, "S" + edit + "|" + gSetList, gRequest);
 }
 
 // Transfer only the inventory position and part range, two characters per track.
@@ -378,7 +420,7 @@ default
     state_entry()
     {
         llSetMemoryLimit(65536);
-        llOwnerSay("List v0.9.52 boot free=" + (string)llGetFreeMemory());
+        llOwnerSay("List v0.9.56 boot free=" + (string)llGetFreeMemory());
         llMessageLinked(LINK_THIS, LINK_CATALOG, "O", NULL_KEY);
     }
 
@@ -398,6 +440,7 @@ default
             llSetTimerEvent(0.25);
             return;
         }
+        if (num == LINK_LIST_OP) { handleListOperation(str, id); return; }
         if (num != LINK_CMD || !gReady) return;
         if (llGetSubString(str, 0, 2) == "IM:")
         {
@@ -405,41 +448,6 @@ default
             integer track = llSubStringIndex(IDS, ref);
             if (gReady && track >= 0 && track < trackCount() && llGetFreeMemory() >= SCAN_MIN_FREE)
                 llMessageLinked(LINK_THIS, LINK_TRACK_IM, ref + trackTitle(track), id);
-            return;
-        }
-        if (llGetSubString(str, 0, 4) == "PAGE:") { sendPage((integer)llGetSubString(str, 5, -1), id); return; }
-        if (str == "RSV_ALL")
-        {
-            string refs = allRefs();
-            if (refs != "") updateSetList(refs, id);
-            return;
-        }
-        if (str == "RSV_CLR")
-        {
-            updateSetList("", id);
-            return;
-        }
-        if (llGetSubString(str, 0, 7) == "RSV_TOG:")
-        {
-            integer idx = (integer)llGetSubString(str, 8, -1);
-            if (idx >= 0 && idx < trackCount())
-            {
-                string tok = llGetSubString(IDS, idx, idx);
-                integer pos = llSubStringIndex(gSetList, tok);
-                string nextList = gSetList;
-                if (pos < 0) nextList += tok;
-                else nextList = llDeleteSubString(nextList, pos, pos);
-                updateSetList(nextList, id);
-            }
-            return;
-        }
-        if (llGetSubString(str, 0, 3) == "SEL:")
-        {
-            integer idx = (integer)llGetSubString(str, 4, -1);
-            if (idx >= 0 && idx < trackCount())
-            {
-                updateSetList(llGetSubString(IDS, idx, idx), id);
-            }
             return;
         }
     }
