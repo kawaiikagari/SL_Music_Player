@@ -1,10 +1,9 @@
-// SL_Music_Player_Core | Version: v0.9.46
-// Put Core, UI, and sounds in the root prim of a dedicated linkset.
+// SL_Music_Player_Core | Version: v0.9.52
+// Put Core, List, UI, and sounds in the root prim of a dedicated linkset.
 
 integer NOW_PLAYING_TITLE_BYTES = 64; // UTF-8 display limit (1-64 bytes).
 
 float gSeconds = 29.5;
-string SET_KEY = "SL_Music_Player.index";
 float QUEUE_LEAD = 30.0;
 float QUEUE_FLAG_WAIT = 0.75;
 float QUEUE_SLOT_WAIT = 1.10;
@@ -15,12 +14,12 @@ integer gTesting;
 key gOperator = NULL_KEY;
 key gPendingPlay = NULL_KEY;
 integer PRELOAD_AHEAD = 2;
-integer MAX_SOUNDS = 120;
-integer MAX_TRACKS = 100;
 integer SCAN_MIN_FREE = 1536;
 integer gScanFailed;
 
-list gCatalog;
+string gPlaybackTracks;
+key gScanRequest;
+string gScanCommand;
 string IDS = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789あいうえおかきくけこさしすせそたちつてとなにぬねのはひふへほまみむめもやゆよ";
 string gSetList = "";
 string gOrder = "";
@@ -47,19 +46,12 @@ float gVolume = 1.0;
 integer gQueuedGainChanged;
 integer gHover = TRUE;
 integer gReady = FALSE;
-integer gScanAt = 0;
-integer gScanTotal = -1;
-integer gScanSounds = 0;
-integer gScanOverflow;
-integer gScanPhase = 1;
-integer gVerify = 0;
-integer gRestore;
 integer gLastSig = -1;
 
 integer LINK_CMD = 9001;
 integer LINK_STATUS = 9002;
-integer LINK_LIST = 9003;
-integer LINK_TRACK_IM = 9004;
+integer LINK_SCAN = 9005;
+integer LINK_CATALOG = 9006;
 
 string noExt(string s)
 {
@@ -68,77 +60,23 @@ string noExt(string s)
     return s;
 }
 
-integer partNum(string s)
+integer trackCount() { return llStringLength(gPlaybackTracks) / 2; }
+
+integer trackRow(integer t)
 {
-    s = noExt(s);
-    if (llStringLength(s) < 5 || llGetSubString(s, -4, -4) != "_") return -1;
-    string d = llGetSubString(s, -3, -1);
-    integer i;
-    for (i = 0; i < 3; ++i)
-    {
-        if (llSubStringIndex("0123456789", llGetSubString(d, i, i)) < 0) return -1;
-    }
-    return (integer)d;
+    integer offset = t * 2;
+    return (llOrd(gPlaybackTracks, offset) - 256) |
+        ((llOrd(gPlaybackTracks, offset + 1) - 256) << 12);
 }
 
-integer trackCount() { return llGetListLength(gCatalog); }
-integer trackMax(integer t) { return llList2Integer(gCatalog, t) & 127; }
-integer trackFirst(integer t) { return (llList2Integer(gCatalog, t) >> 7) & 1; }
+integer trackMax(integer t) { return trackRow(t) & 127; }
+integer trackFirst(integer t) { return (trackRow(t) >> 7) & 1; }
 integer trackParts(integer t) { return trackMax(t) + 1 - trackFirst(t); }
 
 string trackTitle(integer t)
 {
-    string raw = llGetInventoryName(INVENTORY_SOUND, (llList2Integer(gCatalog, t) >> 8) & 65535);
+    string raw = llGetInventoryName(INVENTORY_SOUND, (trackRow(t) >> 8) & 65535);
     return llGetSubString(noExt(raw), 0, -5);
-}
-
-integer utf8Width(integer codepoint)
-{
-    if (codepoint >= 65536) return 4;
-    if (codepoint >= 2048) return 3;
-    if (codepoint >= 128) return 2;
-    return 1;
-}
-
-integer utf8Bytes(string text)
-{
-    integer i;
-    integer bytes;
-    integer length = llStringLength(text);
-    for (i = 0; i < length; ++i)
-        bytes += utf8Width(llOrd(text, i));
-    return bytes;
-}
-
-string displayTitle(string title)
-{
-    integer remaining = NOW_PLAYING_TITLE_BYTES;
-    if (remaining < 1) remaining = 1;
-    if (remaining > 64) remaining = 64;
-
-    integer length = llStringLength(title);
-    integer i;
-    for (i = 0; i < length && remaining > 0; ++i)
-    {
-        integer bytes = utf8Width(llOrd(title, i));
-        if (bytes > remaining) jump title_end;
-        remaining -= bytes;
-    }
-@title_end;
-    if (i == length) return title;
-    if (i == 0) return "";
-    return llGetSubString(title, 0, i - 1);
-}
-
-integer trackIndex(string title)
-{
-    integer i = trackCount();
-    while (i > 0)
-    {
-        --i;
-        if (trackTitle(i) == title) return i;
-    }
-    return -1;
 }
 
 string partName(integer t, integer part)
@@ -179,74 +117,6 @@ string effectiveSetRefs()
     return allRefs();
 }
 
-integer canSaveSongs()
-{
-    integer free = llGetFreeMemory();
-    if (free >= SCAN_MIN_FREE) return TRUE;
-    llOwnerSay("Core setlist save aborted: low memory, free=" + (string)free);
-    return FALSE;
-}
-
-// Callers supply unique track references from the current catalog.
-integer saveSetList(string refs)
-{
-    if (refs != "")
-    {
-        if (!canSaveSongs()) return FALSE;
-    }
-    string current = llLinksetDataRead(SET_KEY);
-    string bank = "a";
-    if (llGetSubString(current, 0, 0) == "a") bank = "b";
-    integer i;
-    for (i = 0; i < llStringLength(refs); ++i)
-    {
-        if (!canSaveSongs()) return FALSE;
-        integer t = llSubStringIndex(IDS, llGetSubString(refs, i, i));
-        string number = (string)(i + 1);
-        if (i < 9) number = "0" + number;
-        string row = number + "|" + trackTitle(t)
-            + "|" + llGetSubString("00" + (string)trackMax(t), -3, -1);
-        string k = "SL_Music_Player.song." + bank + (string)i;
-        integer result = llLinksetDataWrite(k, row);
-        if (result && llLinksetDataRead(k) != row)
-        {
-            llOwnerSay("Song save failed: row=" + number + " code=" + (string)result);
-            return FALSE;
-        }
-    }
-    string index = bank + (string)llStringLength(refs);
-    integer result = llLinksetDataWrite(SET_KEY, index);
-    if (result && llLinksetDataRead(SET_KEY) != index)
-    {
-        llOwnerSay("Index save failed: code=" + (string)result);
-        return FALSE;
-    }
-    gSetList = refs;
-    for (i = 0; i < (integer)llGetSubString(current, 1, -1) && i < MAX_TRACKS; ++i)
-        llLinksetDataDelete("SL_Music_Player.song." + llGetSubString(current, 0, 0) + (string)i);
-    return TRUE;
-}
-
-restoreSelection()
-{
-    string index = llLinksetDataRead(SET_KEY);
-    integer n = (integer)llGetSubString(index, 1, -1);
-    integer i;
-    for (i = 0; i < n && i < MAX_TRACKS; ++i)
-    {
-        string row = llLinksetDataRead("SL_Music_Player.song." + llGetSubString(index,0,0) + (string)i);
-        integer separator = llSubStringIndex(row, "|");
-        if (separator < 0) jump nextRow;
-        integer t = trackIndex(llGetSubString(row, separator + 1, -5));
-        if (t >= 0)
-        {
-            string ref = llGetSubString(IDS, t, t);
-            if (llSubStringIndex(gSetList, ref) < 0) gSetList += ref;
-        }
-        @nextRow;
-    }
-}
-
 sendStatus(integer force, key reply)
 {
     integer playback = gPhase;
@@ -257,53 +127,13 @@ sendStatus(integer force, key reply)
     string title = "音源なし / No sounds";
     if (gScanFailed) title = "メモリ不足 / Low memory";
     else if (!gReady) title = "読込中 / Loading";
-    else if (trackCount() > 0) title = displayTitle(trackTitle(gSelected));
-    string details = "P" + (string)gPhase + " C" + (string)(gClip + 1) + " V" + (string)llRound(gVolume * 100.0) + "% R:20m";
-    llMessageLinked(LINK_THIS, LINK_STATUS, (string)gReady + "|" + (string)trackCount() + "|" + (string)gRandom + "|" + (string)gRepeat + "|" + (string)llRound(gVolume * 100.0) + "|" + effectiveSetRefs() + "|" + (string)llRound(gCacheWait) + "|" + (string)gSeconds + "|" + llStringToBase64(title) + "|" + (string)llRound(OPERATOR_LIMIT) + "|" + (string)playback + "|1|" + details + "|" + (string)gHover + "|" + (string)(gSetList != ""), reply);
+    else if (trackCount() > 0) title = trackTitle(gSelected);
+    llMessageLinked(LINK_THIS, LINK_STATUS, (string)gReady + "|" + (string)trackCount() + "|" + (string)gRandom + "|" + (string)gRepeat + "|" + (string)llRound(gVolume * 100.0) + "|" + effectiveSetRefs() + "|" + (string)llRound(gCacheWait) + "|" + (string)gSeconds + "|" + llStringToBase64(title) + "|" + (string)llRound(OPERATOR_LIMIT) + "|" + (string)playback + "|" + (string)NOW_PLAYING_TITLE_BYTES + "|" + (string)(gClip + 1) + "|" + (string)gHover + "|" + (string)(gSetList != ""), reply);
 }
 
 pushStatus(integer force)
 {
     sendStatus(force, NULL_KEY);
-}
-
-sendPage(integer page, key av)
-{
-    integer count = trackCount();
-    string starts = "A";
-    integer rows;
-    integer usedBytes;
-    integer i;
-    for (i = 0; i < count; ++i)
-    {
-        integer rowBytes = ((llList2Integer(gCatalog, i) >> 24) & 255) + 9;
-        if (rows == 6 || (rows && usedBytes + rowBytes > 320))
-        {
-            starts += llGetSubString(IDS, i, i);
-            rows = 0;
-            usedBytes = 0;
-        }
-        ++rows;
-        usedBytes += rowBytes;
-    }
-    integer pages = llStringLength(starts);
-    if (page < 0) page = pages - 1;
-    if (page >= pages) page = 0;
-    integer first = llSubStringIndex(IDS, llGetSubString(starts, page, page));
-    integer end = count;
-    if (page + 1 < pages)
-        end = llSubStringIndex(IDS, llGetSubString(starts, page + 1, page + 1));
-    llMessageLinked(LINK_THIS, LINK_LIST, "P" + (string)page + "|" + (string)pages + "|" + (string)first, av);
-    for (i = first; i < end; ++i)
-    {
-        if (llGetFreeMemory() < SCAN_MIN_FREE)
-        {
-            llMessageLinked(LINK_THIS, LINK_LIST, "L", av);
-            return;
-        }
-        llMessageLinked(LINK_THIS, LINK_LIST, "R" + trackTitle(i), av);
-    }
-    llMessageLinked(LINK_THIS, LINK_LIST, "D", av);
 }
 
 integer operatorNearby(key av)
@@ -454,22 +284,6 @@ startCurrentSet(key av, integer fromEnd)
     startSet(effectiveSetRefs(), av, fromEnd);
 }
 
-updateSetList(string refs, key requester)
-{
-    if (refs == gSetList) { pushStatus(TRUE); return; }
-    if (saveSetList(refs))
-    {
-        if (gPhase)
-        {
-            if (startSet(effectiveSetRefs(), gOperator, FALSE)) return;
-            stopAudio(TRUE);
-        }
-        else if (gPaused) stopAudio(TRUE);
-    }
-    else llRegionSayTo(requester, 0, "リスト保存失敗 現状のリスト再生を継続します。");
-    pushStatus(TRUE);
-}
-
 requestPlay(key av)
 {
     if (!gReady)
@@ -498,136 +312,60 @@ requestPlay(key av)
     else startCurrentSet(av, FALSE);
 }
 
-beginScan()
+requestScan(string command)
 {
-    gVerify = 0;
-    gSelected = 0;
-    gRunPos = 0;
+    if (!gReady && gScanCommand == "BOOT") command = "BOOT";
+    stopAudio(TRUE);
     gReady = FALSE;
-    gScanAt = 0;
     gScanFailed = FALSE;
-    gScanTotal = -1;
-    gScanOverflow = FALSE;
-    gScanSounds = 0;
-    gScanPhase = 1;
+    gSelected = 0;
+    gPlaybackTracks = "";
     gSetList = "";
-    gCatalog = [];
-    gOrder = "";
-    gNextFirst = -1;
-    gLookTrack = -1;
-    gLookParts = 0;
+    gScanCommand = command;
+    gScanRequest = llGenerateKey();
+    llMessageLinked(LINK_THIS, LINK_SCAN, gScanCommand, gScanRequest);
+    pushStatus(TRUE);
 }
 
-integer scanMemoryLow()
+catalogMessage(string response, key request)
 {
-    integer free = llGetFreeMemory();
-    if (free >= SCAN_MIN_FREE) return FALSE;
-    gCatalog = [];
-    gScanFailed = TRUE;
-    gRestore = FALSE;
-    gPendingPlay = NULL_KEY;
-    llOwnerSay("Core scan aborted: low memory, phase=" + (string)gScanPhase
-        + " position=" + (string)gScanAt + " free=" + (string)free);
-    return TRUE;
-}
-
-integer scanStep()
-{
-    integer budget = 1;
-    if (llGetFreeMemory() >= 3072) budget = 3;
-    if (gScanPhase == 1)
+    if (response == "O")
     {
-        if (gScanTotal < 0) gScanTotal = llGetInventoryNumber(INVENTORY_SOUND);
-        while (gScanAt < gScanTotal && budget > 0)
-        {
-            if (scanMemoryLow()) return TRUE;
-            --budget;
-            string item = llGetInventoryName(INVENTORY_SOUND, gScanAt);
-            integer part = partNum(item);
-            if (part >= 0)
-            {
-                string tname = llGetSubString(noExt(item), 0, -5);
-                integer at = trackIndex(tname);
-                ++gScanSounds;
-                if (at < 0 && trackCount() >= MAX_TRACKS)
-                {
-                    if (!gScanOverflow) llOwnerSay("曲数上限100曲 / Track limit reached: 100");
-                    gScanOverflow = TRUE;
-                    jump nextSound;
-                }
-                if (gScanAt > 65535)
-                    jump nextSound;
-                if (part > 127) part = 127;
-                integer row = (gScanAt << 8) | 128;
-                if (at >= 0) row = llList2Integer(gCatalog, at);
-                integer previous = row;
-                if (!part) row = row & ~128;
-                if (part > (row & 127)) row = (row & ~127) | part;
-                if ((row >> 24) <= MAX_SOUNDS) row += 16777216;
-                if (at < 0) gCatalog += [row];
-                else if (row != previous) gCatalog = llListReplaceList(gCatalog, [row], at, at);
-            }
-            @nextSound;
-            ++gScanAt;
-        }
-        if (gScanAt < gScanTotal) return FALSE;
-        gScanAt = 0;
-        gScanPhase = 2;
-        return FALSE;
+        if (gReady) requestScan("RELOAD");
+        else llMessageLinked(LINK_THIS, LINK_SCAN, gScanCommand, gScanRequest);
+        return;
     }
-    while (gScanAt < trackCount() && budget > 0)
+    if (request != gScanRequest) return;
+    string kind = llGetSubString(response, 0, 0);
+    if (kind == "S" && gReady && !gScanFailed)
     {
-        if (scanMemoryLow()) return TRUE;
-        --budget;
-        integer value = llList2Integer(gCatalog, gScanAt);
-        integer required = trackParts(gScanAt);
-        integer valid = required <= MAX_SOUNDS && (value >> 24) == required;
-        if (valid) valid = partName(gScanAt, gVerify + trackFirst(gScanAt)) != "";
-        if (!valid)
+        gSetList = llDeleteSubString(response, 0, 0);
+        if (gPhase)
         {
-            llOwnerSay("scan drop track: " + trackTitle(gScanAt));
-            gCatalog = llDeleteSubList(gCatalog, gScanAt, gScanAt);
-            gVerify = 0;
+            if (startSet(effectiveSetRefs(), gOperator, FALSE)) return;
+            stopAudio(TRUE);
         }
-        else
-        {
-            ++gVerify;
-            if (gVerify == required)
-            {
-                integer titleBytes = ((utf8Bytes(trackTitle(gScanAt)) + 2) / 3) * 3;
-                gCatalog = llListReplaceList(gCatalog, [(value & 16777215) | (titleBytes << 24)], gScanAt, gScanAt);
-                gVerify = 0;
-                ++gScanAt;
-            }
-        }
+        else if (gPaused) stopAudio(TRUE);
+        pushStatus(TRUE);
+        return;
     }
-    if (gScanAt == trackCount())
+    if (gReady || (kind != "R" && kind != "F")) return;
+    gReady = TRUE;
+    gScanFailed = kind == "F";
+    if (gScanFailed) gPendingPlay = NULL_KEY;
+    else
     {
-        llOwnerSay("scan done: tracks=" + (string)trackCount() + " sounds=" + (string)gScanSounds + " free=" + (string)llGetFreeMemory());
-        return TRUE;
+        integer separator = llSubStringIndex(response, "|");
+        if (separator > 1) gPlaybackTracks = llGetSubString(response, 1, separator - 1);
+        if (separator + 1 < llStringLength(response))
+            gSetList = llGetSubString(response, separator + 1, -1);
     }
-    return FALSE;
-}
-
-clearPlayerData()
-{
-    llLinksetDataDelete(SET_KEY);
-    llLinksetDataDelete("SL_Music_Player.order");
-    llLinksetDataDelete("SL_Music_Player.seconds");
-    llLinksetDataDelete("SL_Music_Player.settings");
-    llLinksetDataDelete("MP_SETLIST.index");
-    llLinksetDataDelete("MP_SETLIST");
-    llLinksetDataDelete("MP_PLAY_ORDER");
-    llLinksetDataDelete("MP_RESERVATION");
-    llLinksetDataDelete("SLMP.seconds");
-    llLinksetDataDelete("SLMP.settings");
-    llLinksetDataDelete("SLMP.reserved");
-    integer i;
-    for (i = 0; i < 62; ++i)
+    pushStatus(TRUE);
+    if (gPendingPlay != NULL_KEY)
     {
-        string slot = llGetSubString("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789", i, i);
-        llLinksetDataDelete("SL_Music_Player.song." + slot);
-        llLinksetDataDelete("MP_SETLIST." + slot);
+        key av = gPendingPlay;
+        gPendingPlay = NULL_KEY;
+        requestPlay(av);
     }
 }
 
@@ -641,10 +379,7 @@ integer playClip(integer index)
     }
 
     llOwnerSay("Missing sound: " + trackTitle(gSelected) + " / part " + (string)(index + trackFirst(gSelected)) + ". Rescanning.");
-    gRestore = TRUE;
-    stopAudio(TRUE);
-    beginScan();
-    pushStatus(TRUE);
+    requestScan("RELOAD");
     return FALSE;
 }
 
@@ -669,47 +404,37 @@ default
 {
     state_entry()
     {
+        llSetText("", ZERO_VECTOR, 0.0);
         llSetMemoryLimit(65536);
-        llOwnerSay("Core v0.9.46 boot free=" + (string)llGetFreeMemory());
+        llOwnerSay("Core v0.9.52 boot free=" + (string)llGetFreeMemory());
         integer saved = (integer)llLinksetDataRead("SLMP.leave");
         if (saved >= 1 && saved <= 256) OPERATOR_LIMIT = (float)saved;
-        clearPlayerData();
-        llLinksetDataDelete("SL_Music_Player.cfg");
-        integer i;
-        for (i = 0; i < MAX_TRACKS; ++i)
-        {
-            llLinksetDataDelete("SL_Music_Player.song.a" + (string)i);
-            llLinksetDataDelete("SL_Music_Player.song.b" + (string)i);
-        }
         llSetSoundQueueing(FALSE);
         llStopSound();
         llSetSoundRadius(20.0);
-        beginScan();
-        pushStatus(TRUE);
+        requestScan("BOOT");
         llOwnerSay("core free=" + (string)llGetFreeMemory() + " vol=" + (string)llRound(gVolume * 100.0) + "%");
         llSetTimerEvent(0.25);
     }
 
-    on_rez(integer p) { llResetScript(); }
+    on_rez(integer p)
+    {
+        llSetText("", ZERO_VECTOR, 0.0);
+        llOwnerSay("Core reset: rez");
+        llResetScript();
+    }
 
     changed(integer c)
     {
         if (c & CHANGED_OWNER) { stopAudio(TRUE); llResetScript(); return; }
         if (c & CHANGED_LINK) llSetSoundRadius(20.0);
-        if (c & CHANGED_INVENTORY) { gRestore = TRUE; stopAudio(TRUE); beginScan(); pushStatus(TRUE); }
+        if (c & CHANGED_INVENTORY) requestScan("RELOAD");
     }
 
     link_message(integer sender, integer num, string str, key id)
     {
+        if (num == LINK_CATALOG) { catalogMessage(str, id); return; }
         if (num != LINK_CMD) return;
-        if (llGetSubString(str, 0, 2) == "IM:")
-        {
-            string ref = llGetSubString(str, 3, 3);
-            integer track = llSubStringIndex(IDS, ref);
-            if (gReady && track >= 0 && track < trackCount() && llGetFreeMemory() >= SCAN_MIN_FREE)
-                llMessageLinked(LINK_THIS, LINK_TRACK_IM, ref + trackTitle(track), id);
-            return;
-        }
         if (str == "STATUS") { sendStatus(TRUE, id); return; }
         if (str == "TEST" && id == llGetOwner())
         {
@@ -740,7 +465,6 @@ default
             sendStatus(TRUE, id);
             return;
         }
-        if (llGetSubString(str, 0, 4) == "PAGE:") { sendPage((integer)llGetSubString(str, 5, -1), id); return; }
         if (llGetSubString(str, 0, 5) == "LEAVE:")
         {
             if (id != llGetOwner()) return;
@@ -770,7 +494,7 @@ default
             sendStatus(TRUE, id);
             return;
         }
-        if (str == "RELOAD") { gRestore = TRUE; stopAudio(TRUE); beginScan(); pushStatus(TRUE); return; }
+        if (str == "RELOAD") { requestScan("RELOAD"); return; }
         if (str == "STOP") { stopAudio(TRUE); pushStatus(TRUE); return; }
         if (str == "PAUSE")
         {
@@ -779,42 +503,6 @@ default
             return;
         }
         if (str == "PLAY") { requestPlay(id); return; }
-        if (str == "RSV_ALL")
-        {
-            string refs = allRefs();
-            if (gReady && refs != "") updateSetList(refs, id);
-            else pushStatus(TRUE);
-            return;
-        }
-        if (!gReady) return;
-        if (str == "RSV_CLR")
-        {
-            updateSetList("", id);
-            return;
-        }
-        if (llGetSubString(str, 0, 7) == "RSV_TOG:")
-        {
-            integer idx = (integer)llGetSubString(str, 8, -1);
-            if (idx >= 0 && idx < trackCount())
-            {
-                string tok = llGetSubString(IDS, idx, idx);
-                integer pos = llSubStringIndex(gSetList, tok);
-                string nextList = gSetList;
-                if (pos < 0) nextList += tok;
-                else nextList = llDeleteSubString(nextList, pos, pos);
-                updateSetList(nextList, id);
-            }
-            return;
-        }
-        if (llGetSubString(str, 0, 3) == "SEL:")
-        {
-            integer idx = (integer)llGetSubString(str, 4, -1);
-            if (idx >= 0 && idx < trackCount())
-            {
-                updateSetList(llGetSubString(IDS, idx, idx), id);
-            }
-            return;
-        }
         if (str == "NEXT" || str == "PREV")
         {
             if (!operatorNearby(id)) return;
@@ -846,24 +534,7 @@ default
 
     timer()
     {
-        if (!gReady)
-        {
-            if (scanStep())
-            {
-                gReady = TRUE;
-                if (gRestore) restoreSelection();
-                gRestore = FALSE;
-                pushStatus(TRUE);
-                if (gPendingPlay != NULL_KEY)
-                {
-                    key av = gPendingPlay;
-                    gPendingPlay = NULL_KEY;
-                    requestPlay(av);
-                }
-            }
-            return;
-        }
-        if (!gPhase && !gPaused) return;
+        if (!gReady || (!gPhase && !gPaused)) return;
         if (!operatorNearby(gOperator)) { stopAudio(TRUE); pushStatus(TRUE); return; }
         float now = llGetTime();
         if (!gPhase) return;

@@ -1,4 +1,4 @@
-// SL_Music_Player_UI | Version: v0.9.46
+// SL_Music_Player_UI | Version: v0.9.52
 // Put in the same prim as SL_Music_Player_Core.
 
 integer LINK_CMD = 9001;
@@ -10,7 +10,6 @@ key gImRecipient = NULL_KEY;
 string gImOrder;
 integer gImPosition;
 string GUIDE_URL = "https://kawaiikagari.github.io/SL_Music_Player/";
-string IDS = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789あいうえおかきくけこさしすせそたちつてとなにぬねのはひふへほまみむめもやゆよ";
 
 key gLicenseQuery;
 integer gLicenseLine;
@@ -21,7 +20,6 @@ integer gPage = 0;
 integer gPages = 1;
 integer gPageFirst;
 string gSetList = "";
-integer gExplicitSet;
 string gModeSummary;
 list gNames = ["","","","","",""];
 string gInfo = "未選択";
@@ -66,6 +64,28 @@ string fieldAt(string s, integer idx)
     if (e < 0) return tail;
     if (e == 0) return "";
     return llGetSubString(tail, 0, e - 1);
+}
+
+string displayTitle(string title, integer remaining)
+{
+    if (remaining < 1) remaining = 1;
+    if (remaining > 64) remaining = 64;
+    integer length = llStringLength(title);
+    integer i;
+    for (i = 0; i < length && remaining > 0; ++i)
+    {
+        integer codepoint = llOrd(title, i);
+        integer bytes = 1;
+        if (codepoint >= 65536) bytes = 4;
+        else if (codepoint >= 2048) bytes = 3;
+        else if (codepoint >= 128) bytes = 2;
+        if (bytes > remaining) jump title_end;
+        remaining -= bytes;
+    }
+@title_end;
+    if (i == length) return title;
+    if (i == 0) return "";
+    return llGetSubString(title, 0, i - 1);
 }
 
 string modeSummary(integer songs, integer random, integer repeat)
@@ -124,11 +144,7 @@ openMenu(key id, integer mode)
             string nm = llList2String(gNames, i);
             if (nm != "")
             {
-                integer idx = gPageFirst + i;
-                string mark = "";
-                integer pos = llSubStringIndex(gSetList, llGetSubString(IDS, idx, idx));
-                if (gExplicitSet && pos >= 0) mark = "[" + (string)(pos + 1) + "] ";
-                body += "\n" + (string)(i + 1) + ". " + mark + nm;
+                body += "\n" + (string)(i + 1) + ". " + nm;
                 trackBtns += [(string)(i + 1)];
             }
         }
@@ -175,10 +191,10 @@ openMenu(key id, integer mode)
     if (mode == 2)
     {
         if (jp)
-            llDialog(id, "設定（オーナー限定） v0.9.46\n曲: " + gInfo + detailsLine + "\n区間: " + gSec + "秒（待機＝キャッシュバッファ）\n離脱距離: " + gLeave + "m",
+            llDialog(id, "設定（オーナー限定） v0.9.52\n曲: " + gInfo + detailsLine + "\n区間: " + gSec + "秒（待機＝キャッシュバッファ）\n離脱距離: " + gLeave + "m",
                 ["再読込", "離脱距離", "テスト", "秒数", "待機-", "待機+", "表示", "🔼戻る", "❌️閉じる"], gChannel);
         else
-            llDialog(id, "Settings (Owner Only) v0.9.46\nTrack: " + gInfo + detailsLine + "\nClip: " + gSec + "s (Wait = cache buffer)\nLeave: " + gLeave + "m",
+            llDialog(id, "Settings (Owner Only) v0.9.52\nTrack: " + gInfo + detailsLine + "\nClip: " + gSec + "s (Wait = cache buffer)\nLeave: " + gLeave + "m",
                 ["Reload", "Leave", "Test", "Sec", "Wait-", "Wait+", "Text", "Back", "Close"], gChannel);
         return;
     }
@@ -271,6 +287,7 @@ default
 
     state_entry()
     {
+        llSetText("", ZERO_VECTOR, 0.0);
         llSetMemoryLimit(65536);
         gChannel = -1000000 - (integer)llFrand(1900000000.0);
         llListen(gChannel, "", NULL_KEY, "");
@@ -279,7 +296,11 @@ default
         llMessageLinked(LINK_THIS, LINK_CMD, "STATUS", NULL_KEY);
     }
 
-    on_rez(integer p) { llResetScript(); }
+    on_rez(integer p)
+    {
+        llSetText("", ZERO_VECTOR, 0.0);
+        llResetScript();
+    }
 
     changed(integer change) { if (change & CHANGED_LINK) configureTouch(); }
 
@@ -304,7 +325,11 @@ default
             integer ready = (integer)fieldAt(str, 0);
             integer playback = (integer)fieldAt(str, 10);
             string info = llBase64ToString(fieldAt(str, 8));
-            string details = fieldAt(str, 12);
+            gCount = (integer)fieldAt(str, 1);
+            if (ready && gCount) info = displayTitle(info, (integer)fieldAt(str, 11));
+            integer phase = playback;
+            if (phase < 0) phase = 0;
+            string details = "P" + (string)phase + " C" + fieldAt(str, 12) + " V" + fieldAt(str, 4) + "% R:20m";
             integer playbackChanged = ready != gReady || playback != gPlayback || info != gInfo || details != gDetails;
             gReady = ready;
             if (!ready)
@@ -315,7 +340,6 @@ default
             gPlayback = playback;
             gInfo = info;
             gDetails = details;
-            gCount = (integer)fieldAt(str, 1);
             if (!gReady && gMode == 4)
             {
                 gWantPage = TRUE;
@@ -328,7 +352,6 @@ default
             gRand = random;
             gRep = repeat;
             gSetList = refs;
-            gExplicitSet = (integer)fieldAt(str, 14);
             if (modeChanged || gModeSummary == "")
                 gModeSummary = modeSummary(llStringLength(gSetList), gRand, gRep);
             if ((integer)fieldAt(str, 13))

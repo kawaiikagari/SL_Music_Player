@@ -1,5 +1,7 @@
-"""Exercise both complete scripts with linked messages and mocked simulator services."""
+"""Exercise the complete scripts with linked messages and mocked simulator services."""
 import asyncio
+import re
+import uuid
 from test_touch_runtime import OWNER, VISITOR, REPO, World
 
 IM_RULE = '~' * 20
@@ -15,28 +17,52 @@ class Pair:
                 file = 'archive/' + file.replace('.lsl', '_before_beta13.lsl')
             if version:
                 file = 'archive/' + file.replace('.lsl', f'_{version}.lsl')
-            return World((REPO / file).read_bytes(), sounds=sounds, language=language)
+            source = (REPO / file).read_bytes()
+            # Lummao 0.5.2 lacks this simulator builtin. Route it to a datastore mock.
+            if b'llLinksetDataDeleteFound(' in source:
+                source = source.replace(b'llLinksetDataDeleteFound(', b'testDeleteFound(')
+                source = b'list testDeleteFound(string pattern, string password) { return []; }\n' + source
+            return World(source, sounds=sounds, language=language)
         self.core, self.ui = make('Core'), make('UI')
+        self.library = None if prior or version else make('List')
+        self.scripts = [self.core, self.ui]
+        if self.library:
+            self.scripts.append(self.library)
+            self.library.data = self.core.data
         self.ims = []
         self.ui.script.builtin_funcs['llInstantMessage'] = lambda av, msg: self.ims.append((av,msg))
         self.bus = []
         self.reads = []
         self.core.data.update({'SL_Music_Player.cfg': 'junk'*4000, 'Other.setting': 'keep'})
-        for side in (self.core, self.ui):
+        for side in self.scripts:
             b = side.script.builtin_funcs
             b['llGetLinkNumber'] = lambda: 1
             b['llGetInventoryType'] = lambda name: 1 if name in sounds else -1
             b['llMessageLinked'] = lambda link, num, msg, who: self.bus.append((num,msg,who))
-        b = self.core.script.builtin_funcs
-        b['llLinksetDataRead'] = lambda k: self.reads.append(k) or self.core.data.get(k, '')
-        b['llLinksetDataDelete'] = lambda k: 0 if self.core.data.pop(k,None) is not None else 4
+            b['llLinksetDataRead'] = lambda k: self.reads.append(k) or self.core.data.get(k, '')
+            b['llLinksetDataDelete'] = lambda k: 0 if self.core.data.pop(k,None) is not None else 4
+            side.script.testDeleteFound = self.delete_matching_keys
+        self.core.script.builtin_funcs['llGenerateKey'] = lambda: type(OWNER)(str(uuid.uuid4()))
+
+    async def seed_selection(self, refs):
+        saved = await self.library.script.saveSetList(refs)
+        if saved:
+            self.core.script.gSetList = refs
+        return saved
+
+    async def delete_matching_keys(self, pattern, password):
+        assert password == ''
+        matches = [key for key in self.core.data if re.search(pattern, key)]
+        for key in matches:
+            del self.core.data[key]
+        return [len(matches), 0]
 
     async def drain(self):
         for _ in range(300):
             if not self.bus:
                 return
             num, msg, who = self.bus.pop(0)
-            for side in (self.core, self.ui):
+            for side in self.scripts:
                 side.script.queue_event('link_message', [1,num,msg,who])
                 await side.script.execute()
         raise AssertionError('link message loop')
@@ -44,9 +70,15 @@ class Pair:
     async def start(self):
         await self.ui.start()
         await self.core.start()
+        if self.library:
+            await self.library.start()
         await self.drain()
 
     async def tick(self):
+        if self.library:
+            self.library.script.queue_event('timer', [])
+            await self.library.script.execute()
+            await self.drain()
         self.core.now += 0.25
         self.core.script.queue_event('timer', [])
         await self.core.script.execute()
@@ -253,9 +285,9 @@ async def full_selection_titles(lang):
     await w.ui.click()
     await w.drain()
     await w.button('📋️リスト' if jp else '📋 List')
-    reads = w.core.inventory_reads
+    reads = w.library.inventory_reads
     await w.button(select)
-    assert w.core.inventory_reads - reads == 4
+    assert w.library.inventory_reads - reads == 4
     assert w.ui.script.gPages == 3
     body = w.ui.dialogs[-1][1]
     assert len(body.encode('utf-8')) < 512
@@ -338,7 +370,7 @@ async def repeat_with_delayed_sound_queue(random, startup_delay):
     core.builtin_funcs['llSetSoundQueueing'] = set_queue
     await w.start()
     await w.ready()
-    assert len(core.gCatalog) == 20
+    assert len(w.library.script.gCatalog) == 20
     core.gSeconds = duration
     core.gRandom = random
     core.gRepeat = 2
@@ -434,7 +466,7 @@ async def schedule(lang):
     assert w.ims[0][1].splitlines()[::2] == [IM_RULE, IM_RULE]
     assert w.ims[-1] == (VISITOR, IM_RULE)
     w.ims.clear()
-    assert await c.saveSetList('HBA')
+    assert await w.seed_selection('HBA')
     await command('STOP')
     def play_after_header(av, msg):
         w.ims.append((av, msg))
@@ -446,7 +478,7 @@ async def schedule(lang):
     assert track_messages(w.ims) == [(VISITOR, f'{i}. {titles[index]}')
                      for i, index in enumerate((7, 1, 0), 1)]
     assert len(w.ims) == 5 and w.ims[-1] == (VISITOR, IM_RULE) and c.gPhase
-    assert await c.saveSetList(await c.allRefs())
+    assert await w.seed_selection(await c.allRefs())
     w.ims.clear()
     await command('PAUSE')
     await command('PLAY')
@@ -454,7 +486,7 @@ async def schedule(lang):
     await command('STOP')
     def memory_drop(av, msg):
         w.ims.append((av, msg))
-        w.core.free_memory = 1400
+        w.library.free_memory = 1400
     w.ui.script.builtin_funcs['llInstantMessage'] = memory_drop
     await w.ui.press(VISITOR, im_button)
     await w.drain()
@@ -473,10 +505,38 @@ async def schedule(lang):
     assert not c.gPhase
 
 
+async def scan_batches_consecutive_parts():
+    sounds = [f'A_{i:03d}.WaV' for i in range(74)]
+    sounds += [f'B_{i:03d}' for i in range(75)]
+    sounds.append('A_074.WaV')
+    w = Pair(sounds)
+    w.library.free_memory = 2090
+    c = w.library.script
+    replace_list = c.builtin_funcs['llListReplaceList']
+    collection_writes = []
+
+    def record_replacement(items, values, start, end):
+        if c.gScanPhase == 1:
+            collection_writes.append(start)
+        return replace_list(items, values, start, end)
+
+    c.builtin_funcs['llListReplaceList'] = record_replacement
+    await w.start()
+    for _ in range(320):
+        await w.tick()
+        if c.gReady:
+            break
+    assert c.gReady and not c.gScanFailed
+    assert len(c.gCatalog) == 2
+    assert [await c.trackTitle(i) for i in range(2)] == ['A', 'B']
+    assert [await c.trackParts(i) for i in range(2)] == [75, 75]
+    assert collection_writes == [0, 1, 0]
+
+
 async def low_memory_scan():
     sounds = ['A_000', 'A_001', 'B_000', 'C_000']
     limited = Pair([f'Track{i:03d}_{part:03d}' for i in range(100) for part in range(2)])
-    limited.core.free_memory = 1776
+    limited.library.free_memory = 1776
     await limited.start()
     for _ in range(450):
         if limited.core.script.gReady: break
@@ -494,30 +554,110 @@ async def low_memory_scan():
         await limited.tick()
         if limited.core.played: break
     assert limited.core.played == ['Track000_000']
+
     for phase in (1, 2):
         w = Pair(sounds)
         await w.start()
         c = w.core.script
+        catalog = w.library.script
         await w.tick()
-        assert len(c.gCatalog)
-        while c.gScanPhase < phase:
+        assert len(catalog.gCatalog)
+        while catalog.gScanPhase < phase:
             await w.tick()
         w.bus.append((9001, 'PLAY', OWNER))
         await w.drain()
         assert c.gPendingPlay == OWNER
-        w.core.free_memory = 1400
+        w.library.free_memory = 1534
         await w.tick()
-        assert c.gReady and not c.gCatalog and not c.gPhase
+        assert c.gReady and not catalog.gCatalog and not c.gPhase
         assert c.gPendingPlay != OWNER and not w.core.played
         await c.requestPlay(OWNER)
         assert 'low memory' in w.core.messages[-1][1]
-        assert any(f'low memory, phase={phase}' in str(m) for m in w.core.messages)
-        w.core.free_memory = 32000
+        assert any(f'scan aborted: low memory, phase={phase}' in str(m) for m in w.library.messages)
+        w.library.free_memory = 2638
+        await w.tick()
+        assert c.gScanFailed and not catalog.gCatalog
         w.bus.append((9001, 'RELOAD', OWNER))
         await w.drain()
         await w.ready()
-        assert len(c.gCatalog) == 3 and not c.gPhase
-        assert await c.utf8Bytes('ABC音😀') == 10
+        assert len(catalog.gCatalog) == 3 and not c.gPhase
+        assert await catalog.utf8Bytes('ABC音😀') == 10
+
+
+async def rez_always_resets_scripts():
+    w = Pair(['A_000'])
+    await w.start()
+    await w.ready()
+    for free, start_param in [(32000, 0), (1534, 12)]:
+        for side in w.scripts:
+            actions = []
+            side.free_memory = free
+            side.script.builtin_funcs['llSetText'] = lambda text, *_: actions.append(('text', text))
+            side.script.builtin_funcs['llResetScript'] = lambda: actions.append(('reset',))
+            side.script.queue_event('on_rez', [start_param])
+            await side.script.execute()
+            assert actions == ([('text', ''), ('reset',)] if side != w.library else [('reset',)])
+    assert w.core.messages.count('Core reset: rez') == 2
+
+
+async def startup_hover():
+    for core_first in (True, False):
+        w = Pair(['A_000'])
+        hover = ['メモリ不足 / Low memory']
+        for side in (w.core, w.ui):
+            side.script.builtin_funcs['llSetText'] = lambda label, *_: hover.append(label)
+        first, second = (w.core, w.ui) if core_first else (w.ui, w.core)
+        await first.start()
+        assert hover == ['メモリ不足 / Low memory', '']
+        await second.start()
+        await w.library.start()
+        await w.drain()
+        assert hover[-1].startswith('読込中 / Loading')
+        assert all('Low memory' not in label for label in hover[1:])
+        if core_first:
+            w.core.free_memory = 992
+            await w.ready()
+            assert hover[-1].splitlines()[0] == 'A'
+        else:
+            w.library.free_memory = 1534
+            await w.tick()
+            assert hover[-1].startswith('メモリ不足 / Low memory')
+
+
+async def late_catalog_messages_are_ignored():
+    w = Pair(['A_000', 'B_000'])
+    await w.start()
+    await w.ready()
+    core = w.core.script
+    old_scan = core.gScanRequest
+    w.bus.append((9001, 'RELOAD', OWNER))
+    await w.drain()
+    assert core.gScanRequest != old_scan and not core.gReady
+    w.bus.append((9006, 'F', old_scan))
+    await w.drain()
+    assert not core.gReady and not core.gScanFailed
+    await w.ready()
+    w.bus.append((9006, 'SB', old_scan))
+    await w.drain()
+    assert core.gSetList == '' and await core.trackCount() == 2
+
+
+async def startup_clears_only_player_keys():
+    w = Pair(['A_000'])
+    current_keys = [f'SL_Music_Player.song.{bank}{i}' for bank in 'ab' for i in range(100)]
+    legacy_keys = [f'{prefix}.{slot}' for prefix in ('SL_Music_Player.song', 'MP_SETLIST')
+                   for slot in 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789']
+    setting_keys = ['SL_Music_Player.' + key for key in ('index', 'order', 'seconds', 'settings', 'cfg')]
+    setting_keys += ['MP_SETLIST', 'MP_SETLIST.index', 'MP_PLAY_ORDER', 'MP_RESERVATION',
+                     'SLMP.seconds', 'SLMP.settings', 'SLMP.reserved']
+    preserved = {'Other.setting': 'keep', 'SLMP.leave': '32', 'SLMP.leave.backup': '20',
+                 'SL_Music_Player.song.a100': 'keep', 'SL_Music_Player.song.a01': 'keep',
+                 'MP_SETLIST.index.backup': 'keep'}
+    w.core.data.update(dict.fromkeys(current_keys + legacy_keys + setting_keys, 'old'))
+    w.core.data.update(preserved)
+    await w.start()
+    assert w.core.data == preserved and w.reads == ['SLMP.leave']
+    assert w.core.script.OPERATOR_LIMIT == 32
 
 
 async def im_header_symbols():
@@ -558,7 +698,7 @@ async def setlist_transport():
         w.bus.append((9001, message, OWNER))
         await w.drain()
 
-    assert await c.saveSetList('CA')
+    assert await w.seed_selection('CA')
     await command('PREV')
     assert c.gOrder == 'CA' and c.gRunPos == 1 and c.gSelected == 0
     await command('NEXT')
@@ -568,7 +708,7 @@ async def setlist_transport():
     assert c.gRunPos == 0 and c.gSelected == 2
     w.core.nearby = True
     await command('PAUSE')
-    assert await c.saveSetList('B')
+    assert await w.seed_selection('B')
     await command('PLAY')
     assert c.gOrder == 'CA' and c.gSelected == 2
     await command('NEXT')
@@ -611,36 +751,36 @@ async def rebuild_changed_setlist():
     boundary = core.gClipEnd
     await command('SEL:0')
     message = 'リスト保存失敗 現状のリスト再生を継続します。'
-    messages_before_failure = len(w.core.messages)
-    w.core.fail = True
+    messages_before_failure = len(w.library.messages)
+    w.library.fail = True
     await command('SEL:1', VISITOR)
     await command('RSV_CLR', OWNER)
-    w.core.fail = False
-    assert [entry for entry in w.core.messages[messages_before_failure:] if isinstance(entry, tuple)] == [
+    w.library.fail = False
+    assert [entry for entry in w.library.messages[messages_before_failure:] if isinstance(entry, tuple)] == [
         (VISITOR, message), (OWNER, message),
     ]
     assert core.gSetList == core.gOrder == 'A' and core.gClipEnd == boundary
     assert core.gPhase == 3 and core.gClip == 0 and core.gQueuedClip == 1
     assert queued == ['A_000', 'A_001']
 
-    write = core.builtin_funcs['llLinksetDataWrite']
+    write = w.library.script.builtin_funcs['llLinksetDataWrite']
     writes = []
 
     def record_write(key, value):
         writes.append(key)
         return write(key, value)
 
-    core.builtin_funcs['llLinksetDataWrite'] = record_write
-    free_memory = w.core.free_memory
-    w.core.free_memory = 1400
+    w.library.script.builtin_funcs['llLinksetDataWrite'] = record_write
+    free_memory = w.library.free_memory
+    w.library.free_memory = 1400
     await command('RSV_ALL', VISITOR)
     assert not writes
-    assert w.core.messages[-2:] == [
-        'Core setlist save aborted: low memory, free=1400',
+    assert w.library.messages[-2:] == [
+        'List setlist save aborted: low memory, free=1400',
         (VISITOR, message),
     ]
     assert core.gSetList == core.gOrder == 'A' and core.gClipEnd == boundary
-    w.core.free_memory = free_memory
+    w.library.free_memory = free_memory
 
     await command('SEL:1')
     assert not queued and core.gQueuedClip == -1
@@ -655,9 +795,9 @@ async def rebuild_changed_setlist():
     await command('RSV_TOG:2')
     assert core.gOrder == 'BC' and not queued
     await command('PAUSE')
-    w.core.free_memory = 1400
+    w.library.free_memory = 1400
     await command('RSV_CLR')
-    w.core.free_memory = free_memory
+    w.library.free_memory = free_memory
     assert not core.gOrder and not core.gPhase and not queued
     await command('PLAY')
     assert core.gOrder == 'ABC' and core.gSelected == 0
@@ -705,7 +845,7 @@ async def default_setlist_im():
 async def picker_with_low_core_memory():
     titles = [f'Track|{i:02d}' for i in range(1, 17)]
     w = Pair([title + '_000' for title in titles])
-    w.core.free_memory = 2422
+    w.library.free_memory = 2422
     await w.start()
     await w.ready()
     await w.ui.click()
@@ -724,7 +864,7 @@ async def picker_with_low_core_memory():
     assert w.core.script.gSetList == 'C'
 
     await w.button('📋️リスト')
-    w.core.free_memory = 1400
+    w.library.free_memory = 1400
     await w.button('☑予約')
     assert 'メモリ不足で曲一覧を表示できません' in w.ui.dialogs[-1][1]
     assert not any(button.isdigit() for button in w.ui.dialogs[-1][2])
@@ -738,6 +878,11 @@ async def tests():
     await im_header_symbols()
     await early_reservation()
     await low_memory_scan()
+    await scan_batches_consecutive_parts()
+    await rez_always_resets_scripts()
+    await startup_hover()
+    await late_catalog_messages_are_ignored()
+    await startup_clears_only_player_keys()
     w = Pair(['Song_000'])
     w.core.data['SLMP.leave'] = '30'
     await w.start()
@@ -850,7 +995,7 @@ async def tests():
         assert w.core.script.gPhase == 0 and w.ui.script.gMode == 1
         await w.button('🎵単曲' if jp else '🎵 Single')
         await w.ready()
-        assert len(w.core.script.gCatalog) == 20
+        assert len(w.library.script.gCatalog) == 20
         assert w.reads == ['SLMP.leave']
         assert w.ui.script.gPages == 4 and w.ui.script.gNames[:2] == titles[:2]
         assert len(w.ui.script.gSetList) == 20 and w.core.script.gSetList == ''
@@ -941,15 +1086,15 @@ async def tests():
     w = Pair(['Bad_000','Bad_002','Valid_001.WAV'] + [f'S{i}_000' for i in range(18)])
     await w.start()
     await w.ready()
-    assert await w.core.script.trackIndex('Bad') == -1
-    assert await w.core.script.trackIndex('Valid') >= 0
-    assert len(w.core.script.gCatalog) == 19
+    assert await w.library.script.trackIndex('Bad') == -1
+    assert await w.library.script.trackIndex('Valid') >= 0
+    assert len(w.library.script.gCatalog) == 19
     titles = [f'Song{i:02d}' for i in range(1, 102)]
     w = Pair([title + '_000' for title in titles])
     await w.start()
     await w.ready()
     core = w.core.script
-    assert len(core.gCatalog) == 100 and core.gScanOverflow
+    assert len(w.library.script.gCatalog) == 100 and w.library.script.gScanOverflow
     await w.ui.click()
     await w.drain()
     await w.button('📋️リスト')
@@ -957,8 +1102,9 @@ async def tests():
     assert len(set(core.gSetList)) == 100
     assert '100|Song100|000' in w.core.data.values()
     saved_refs = core.gSetList
-    core.gSetList = ''
-    await core.restoreSelection()
+    w.bus.append((9001, 'RELOAD', OWNER))
+    await w.drain()
+    await w.ready()
     assert core.gSetList == saved_refs
     await w.button('🎵単曲')
     await w.button('◀前頁')
@@ -977,7 +1123,7 @@ async def tests():
     w.core.script.gRepeat = 2
     await w.core.script.startSet('ABC', OWNER, 0)
     assert sorted(w.core.script.gOrder) == list('ABC')
-    await w.core.script.saveSetList('B')
+    await w.seed_selection('B')
     w.core.script.gRunPos = 2
     last = 'ABC'.index(w.core.script.gOrder[2])
     await w.core.script.playRunPosition(2, 0, 0)
@@ -993,10 +1139,10 @@ async def tests():
     assert w.core.script.gSelected == first
     assert w.core.script.gWarmIndex == 1
     assert sorted(w.core.script.gOrder) == list('ABC') and w.core.script.gSetList == 'B'
-    w.core.fail = True
-    assert not await w.core.script.saveSetList('CA')
+    w.library.fail = True
+    assert not await w.seed_selection('CA')
     assert w.core.script.gSetList == 'B'
-    print('v0.9.46 passed schedule, permissions, explicit start, delayed one-slot audio queue, two full 20-track rounds in sequential and random order, bilingual live dialogs, complete selection titles, and low-memory scan abort and reload.')
-    print('v0.9.46 and v0.9.7.1 passed bilingual playback title and UTF-8 byte limit checks.')
+    print('v0.9.52 passed schedule, permissions, explicit start, delayed one-slot audio queue, two full 20-track rounds in sequential and random order, bilingual live dialogs, complete selection titles, and low-memory scan abort and reload.')
+    print('v0.9.52 and v0.9.7.1 passed bilingual playback title and UTF-8 byte limit checks.')
 
 asyncio.run(tests())
