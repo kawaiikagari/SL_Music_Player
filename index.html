@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Elfen-Musikwerk v0.9.56 取扱説明書</title>
+  <title>Elfen-Musikwerk v0.9.57 取扱説明書</title>
   <style>
     :root {
       --bg: #f8fafc;
@@ -71,6 +71,8 @@
       margin: 26px 0 14px;
       border: 1px solid;
     }
+    html[lang="ja"] :is(.license-notice, .credits-notice)[lang="en"],
+    html[lang="en"] :is(.license-notice, .credits-notice)[lang="ja"] { display: none; }
     .banner-user { background: var(--user-bg); border-color: var(--user-bd); color: #166534; }
     .banner-owner { background: var(--owner-bg); border-color: var(--owner-bd); color: #92400e; }
     section {
@@ -123,7 +125,7 @@
   <header>
     <div class="header-inner">
       <div>
-        <h1 data-i18n="title">Elfen-Musikwerk v0.9.56 取扱説明書</h1>
+        <h1 data-i18n="title">Elfen-Musikwerk v0.9.57 取扱説明書</h1>
         <p data-i18n="subtitle">かんたん操作ガイド（ユーザー向け／オーナー向け）</p>
       </div>
       <div class="lang-switch" role="group" aria-label="Language selection">
@@ -135,6 +137,26 @@
   </header>
 
   <div class="container">
+    <section class="license-notice" lang="ja">
+      <h2>【利用条件】</h2>
+      <p>本商品は制作者による正規販売のみを対象とし、購入者による再配布・転売・二次利用の許諾は付与しません。</p>
+      <p>Second Life 内で購入者本人の管理下における設置・再生にご利用ください（インワールドの仕様上、周囲のアバターに聞こえることは想定内とします）。</p>
+      <p>権限設定：実際のアイテム権限（例：No Copy / No Mod / No Trans）と一致させてください。</p>
+      <p>OK：権限設定の範囲内での個人設置・再生。</p>
+      <p>NG：プレーヤーの再配布・転売（制作者による配布・販売を除く）、同梱楽曲のコピー・抽出・録音・再エンコード・移植・改変・AI学習・商用流用。</p>
+      <p>個別条件は各音源規約・権利者の判断が優先されます。</p>
+    </section>
+
+    <section class="license-notice" lang="en">
+      <h2>[License]</h2>
+      <p>Official sale by the creator only. This listing/notecard does NOT grant a license for resale, redistribution, or reuse.</p>
+      <p>For personal placement and playback under the buyer's control in Second Life (incidental hearing by nearby avatars in-world is expected).</p>
+      <p>Permissions: Match actual item permissions (e.g., No Copy / No Mod / No Trans).</p>
+      <p>OK: Personal playback and placement within item permissions.</p>
+      <p>NG: Redistribution or resale of the player (excluding the creator); copying, extracting, recording, re-encoding, porting, remixing, AI training, or commercial reuse of bundled tracks.</p>
+      <p>Rights holders' terms prevail.</p>
+    </section>
+
     <div class="banner banner-user" data-i18n="user_banner">ユーザー向け（聴く・選ぶ・並べる）</div>
 
     <section>
@@ -185,7 +207,7 @@
           <tr><td><span class="btn-pill">🎵単曲 / 🎵 Single</span></td><td data-i18n="list_single">曲を1つ選ぶ画面へ進みます。曲番号を押すとセットリストがその1曲になり、メインに戻ります。</td></tr>
           <tr><td><span class="btn-pill">☑予約 / ☑ Queue</span></td><td data-i18n="list_queue">複数曲を追加・解除する画面へ進みます。番号を押すたびにその曲の予約が切り替わります。</td></tr>
           <tr><td><span class="btn-pill">📖取説 / 📖 Guide</span></td><td data-i18n="list_guide">メインとリストの両方から開けます。ビューアの確認画面で許可するとブラウザーに取説が開きます。取り消したあとに操作を続けるには本体へ再度タッチします。</td></tr>
-          <tr><td><span class="btn-pill">ライセンス / License</span></td><td data-i18n="list_license">ルートプリム内の license ノートカードを読み、押した本人のチャットに内容を表示します。カードがなければ「-」と表示します。</td></tr>
+          <tr><td><span class="btn-pill">ライセンス / License</span></td><td data-i18n="list_license">ビューア言語が日本語なら license-jp、それ以外は license-en を読み、押した本人のチャットに表示します。選ばれたカードがなければ「-」を表示します。</td></tr>
           <tr><td><span class="btn-pill">📥️リストIM / 📥 List IM</span></td><td data-i18n="list_im">登録済みの予約曲を予約番号順に1曲1通で本人へ送ります。先頭には Mode・Songs・リピート状態を表示し、ASCIIの ~ 20文字で囲みます。全曲の送信後も同じ区切り線を送ります。予約が空の場合は全曲を一覧順に送ります。音源がない場合や読込中で送れる曲がない場合は、案内を表示します。再生を始めても送信を先頭からやり直すことはありません。</td></tr>
           <tr><td><span class="btn-pill">クリア / Clear</span></td><td data-i18n="list_clear">選曲なしの状態に戻します。読み込み済みの全曲が再生対象になります。</td></tr>
           <tr><td><span class="btn-pill">🔼戻る / Back</span></td><td data-i18n="list_back">メインに1階層戻ります。</td></tr>
@@ -208,6 +230,17 @@
     </section>
 
     <div class="banner banner-owner" data-i18n="owner_banner">オーナー向け（管理・調整・困ったとき）</div>
+
+    <section id="add-own-tracks">
+      <h2 data-i18n="own_tracks_title">自作曲を追加して再生する</h2>
+      <p><a href="https://kawaiikagari.github.io/SL-Audio-Converter/" data-i18n="own_tracks_link">SL Audio Converter（音源分割Webアプリ）</a></p>
+      <ol>
+        <li data-i18n="own_tracks_split">自作の楽曲ファイルを追加します。「分割の長さ」で 29.5 秒を選び、「モノラルに変換」を有効にして変換します。</li>
+        <li data-i18n="own_tracks_export">44.1 kHz・16 bit・モノラルの分割WAVを保存します。曲名_000.wav、曲名_001.wav、曲名_002.wav のように、同じ曲名と3桁の連番を保ちます。最終パートは29.5秒より短くても再生できます。</li>
+        <li data-i18n="own_tracks_upload">分割WAVをSecond Lifeにサウンドとしてアップロードし、Core・List・UIが入っている専用プレーヤーのルートプリムにすべて入れます。</li>
+        <li data-i18n="own_tracks_play">「📋️リスト」→「⚙️設定」→「再読込」を押します。「区間」が29.5秒か確認し、違っていれば「秒数」で29.5を入力します。読み込みが終わったら「🎵単曲」で自作曲を選び、メインの ⏯️ を押します。</li>
+      </ol>
+    </section>
 
     <section>
       <h2 data-i18n="o1_h">4. 設定画面のボタン</h2>
@@ -245,7 +278,40 @@
       </ul>
     </section>
 
-    <footer data-i18n="footer">Elfen-Musikwerk v0.9.56 取扱説明書</footer>
+    <div id="credits">
+      <section class="credits-notice" lang="ja">
+        <h2>【クレジット】</h2>
+        <p>本プレーヤに同梱の楽曲に含まれる歌唱ボイスは以下のとおりです。</p>
+        <h3>《歌唱ボイス》</h3>
+        <p>リナ（リナぽん）：小春音アミ 単連統合「透明サイダー」3.01（音源提供：あみたろの声素材工房／あみたろ）</p>
+        <p>佐倉望（おもちちゃん）：つくよみちゃんUTAU音源（CV：夢前黎）</p>
+        <h3>《参照規約》</h3>
+        <ul>
+          <li><a href="https://amitaro.net/utau/licence01.html">UTAU音源・小春音アミ 利用規約</a></li>
+          <li><a href="https://tyc.rei-yumesaki.net/about/terms/">つくよみちゃんキャラクターライセンス</a></li>
+          <li><a href="https://tyc.rei-yumesaki.net/material/utau/terms/">つくよみちゃんUTAU音源 利用規約</a></li>
+          <li><a href="https://amitaro.net/voice/voice_rule/">あみたろの声素材工房 ご利用規約</a></li>
+          <li><a href="https://amitaro.net/voice/faq/">あみたろの声素材工房 よくある質問</a></li>
+        </ul>
+      </section>
+      <section class="credits-notice" lang="en">
+        <h2>[Credits]</h2>
+        <p>The tracks bundled with this player use the following singing voicebanks.</p>
+        <h3>《Singing Voicebanks》</h3>
+        <p>Lina (Lina-pon): Koharune Ami UTAU voicebank, “透明サイダー” 3.01 (voicebank by Amitaro / Amitaro's Voice Material Studio).</p>
+        <p>Omochi-chan (佐倉望): Tsukuyomi-chan UTAU voicebank (CV: Rei Yumesaki).</p>
+        <h3>《Reference Terms》</h3>
+        <ul>
+          <li><a href="https://amitaro.net/utau/licence01.html">Koharune Ami UTAU Voicebank Terms</a></li>
+          <li><a href="https://tyc.rei-yumesaki.net/about/terms/">Tsukuyomi-chan Character License</a></li>
+          <li><a href="https://tyc.rei-yumesaki.net/material/utau/terms/">Tsukuyomi-chan UTAU Voicebank Terms</a></li>
+          <li><a href="https://amitaro.net/voice/voice_rule/">Amitaro's Voice Material Studio Terms</a></li>
+          <li><a href="https://amitaro.net/voice/faq/">Amitaro's Voice Material Studio FAQ</a></li>
+        </ul>
+      </section>
+    </div>
+
+    <footer data-i18n="footer">Elfen-Musikwerk v0.9.57 取扱説明書</footer>
   </div>
 
   <script>
@@ -256,7 +322,7 @@
         list_single: "曲を1つ選ぶ画面へ進みます。曲番号を押すとセットリストがその1曲になり、メインに戻ります。",
         list_queue: "複数曲を追加・解除する画面へ進みます。番号を押すたびにその曲の予約が切り替わります。",
         list_guide: "メインとリストの両方から開けます。ビューアの確認画面で許可するとブラウザーに取説が開きます。取り消したあとに操作を続けるには本体へ再度タッチします。",
-        list_license: "ルートプリム内の license ノートカードを読み、押した本人のチャットに内容を表示します。カードがなければ「-」と表示します。",
+        list_license: "ビューア言語が日本語なら license-jp、それ以外は license-en を読み、押した本人のチャットに表示します。選ばれたカードがなければ「-」を表示します。",
         list_im: "登録済みの予約曲を予約番号順に1曲1通で本人へ送ります。先頭には Mode・Songs・リピート状態を表示し、ASCIIの ~ 20文字で囲みます。全曲の送信後も同じ区切り線を送ります。予約が空の場合は全曲を一覧順に送ります。音源がない場合や読込中で送れる曲がない場合は、案内を表示します。再生を始めても送信を先頭からやり直すことはありません。",
         list_clear: "選曲なしの状態に戻します。読み込み済みの全曲が再生対象になります。",
         list_apply: "単曲・予約・全曲・クリアによる変更は、保存できた時点で反映します。再生中の曲が選曲に残る場合は次曲以降の順を変えます。次パートが予約済みなら、パート境界付近で音声キューを作り直すため、短く音が途切れる場合があります。現在の曲が外れた場合は新しい曲順の先頭から再生します。",
@@ -284,10 +350,16 @@
         o_wait: "待機-／待機+は先読み後の待機を1秒ずつ調整します。設定範囲は1〜20秒で、初期値は3秒です。",
         m_rep: "オフ → 🔁1 → 🔁全 の順に切り替えます。🔁1 は現在の曲、🔁全 はセットリストを繰り返します。",
         m_list: "曲選び、予約、手動IM、ライセンス、取説、設定の入口です。⚙️設定とその中の操作はオーナー限定です。訪問者も選曲・再生・音量・ランダム・リピートを操作できます。",
-        title: "Elfen-Musikwerk v0.9.56 取扱説明書",
+        title: "Elfen-Musikwerk v0.9.57 取扱説明書",
         subtitle: "かんたん操作ガイド（ユーザー向け／オーナー向け）",
         user_banner: "ユーザー向け（聴く・選ぶ・並べる）",
         owner_banner: "オーナー向け（管理・調整・困ったとき）",
+        own_tracks_title: "自作曲を追加して再生する",
+        own_tracks_link: "SL Audio Converter（音源分割Webアプリ）",
+        own_tracks_split: "自作の楽曲ファイルを追加します。「分割の長さ」で 29.5 秒を選び、「モノラルに変換」を有効にして変換します。",
+        own_tracks_export: "44.1 kHz・16 bit・モノラルの分割WAVを保存します。曲名_000.wav、曲名_001.wav、曲名_002.wav のように、同じ曲名と3桁の連番を保ちます。最終パートは29.5秒より短くても再生できます。",
+        own_tracks_upload: "分割WAVをSecond Lifeにサウンドとしてアップロードし、Core・List・UIが入っている専用プレーヤーのルートプリムにすべて入れます。",
+        own_tracks_play: "「📋️リスト」→「⚙️設定」→「再読込」を押します。「区間」が29.5秒か確認し、違っていれば「秒数」で29.5を入力します。読み込みが終わったら「🎵単曲」で自作曲を選び、メインの ⏯️ を押します。",
         u1_h: "1. 基本の使い方",
         u1_1: "本体にタッチし、⏯️ を押すと再生します。読込中に押した場合は、読み込み完了後に再生します。",
         u1_2: "メニューはビューアの設定に応じて日本語または英語になります。操作できるのは最後に本体をタッチした人です。",
@@ -313,7 +385,7 @@
         o1_setup: "専用リンクセットのルートプリムに同じ版のCore・List・UIの3本と音源を入れます。音源名は「曲名_000」または「曲名_001」からの3桁連番です。末尾の .wav は省略でき、大文字と小文字にも対応します。最大100曲・各曲120パートで、欠番や重複がある曲は除外されます。Rezするたびに3本をリセットします。Coreは離脱距離を復元し、Listは予約データを初期化してから音源を読み込みます。",
         o1_space: "家具など他の機能を持つオブジェクトは、プレーヤーとリンクせず別に置いてください。読込後はオーナーのチャットに出る scan done の free= でListの空きメモリを確認できます。残りが1,536バイトに近い場合は、音源を複数の専用プレーヤーに分けてください。 Rezやリセット直後はホバーテキストを一度消去し、Listの音源読込中は「読込中 / Loading」と表示します。読込中に空きが1,536バイト未満になると「メモリ不足 / Low memory」を表示します。",
         o2_4: "音が出ないときは、ビューアのマスター音量・効果音と、Windowsの出力デバイスやVoiceMeeterの出力先を確認してください。",
-        footer: "Elfen-Musikwerk v0.9.56 取扱説明書"
+        footer: "Elfen-Musikwerk v0.9.57 取扱説明書"
       },
       en: {
         list_settings: "Opens owner-only settings. Leave and Sec each open a separate input dialog.",
@@ -321,7 +393,7 @@
         list_single: "Opens the single-track picker. Press a number to replace the setlist with that track and return to Main.",
         list_queue: "Opens the queue picker. Press a number to add or remove that track.",
         list_guide: "Available from Main and List. Accept the viewer prompt to open the guide in your browser. Touch the player again to return to the controls after dismissing the prompt.",
-        list_license: "Reads the license notecard from the root prim and shows its contents in the requesting avatar’s private chat. A missing card is shown as a dash.",
+        list_license: "Reads license-jp for Japanese viewers and license-en for other viewer languages. The contents appear in the requesting avatar’s private chat. If the selected card is missing, a dash is shown.",
         list_im: "Sends one IM per queued track in queue order. The header shows Mode, Songs and repeat, framed by lines of 20 ASCII tildes. The same line closes the list after the last track. With no tracks selected, it sends all loaded tracks in catalog order. If no tracks are available, it shows a status message instead. Starting playback does not restart the IM sequence.",
         list_clear: "Returns to the default with no tracks selected. All loaded tracks are eligible for playback.",
         list_apply: "Changes made with Single, Queue, All, or Clear take effect when saved. If the current track is still selected, the order after it changes. An already queued clip causes the audio queue to be rebuilt near a clip boundary, which may briefly interrupt playback. If it was removed, playback starts at the beginning of the new order.",
@@ -349,10 +421,16 @@
         o_wait: "Wait- and Wait+ change the pre-play buffer wait by one second. The range is 1 to 20 seconds, with a default of 3.",
         m_rep: "Cycles through Off, 🔁1 and 🔁全. 🔁1 repeats the current track. 🔁全 repeats the setlist.",
         m_list: "Opens track picking, queue, manual IM, license, guide and settings. Only Settings and its controls are owner-only. Visitors can select and play tracks, adjust volume, and change random and repeat modes.",
-        title: "Elfen-Musikwerk v0.9.56 User Guide",
+        title: "Elfen-Musikwerk v0.9.57 User Guide",
         subtitle: "Simple guide for users and owners",
         user_banner: "For Users (Listen, Pick & Queue)",
         owner_banner: "For Owners (Setup, Tuning & Help)",
+        own_tracks_title: "Add and play your own music",
+        own_tracks_link: "SL Audio Converter (audio splitter)",
+        own_tracks_split: "Add your music file. Set Clip length to 29.5 seconds, enable Convert to mono, and start the conversion.",
+        own_tracks_export: "Save the split WAV files as 44.1 kHz, 16-bit mono audio. Keep a shared track name and consecutive three-digit numbers, such as Track_000.wav, Track_001.wav, and Track_002.wav. The final clip can be shorter than 29.5 seconds.",
+        own_tracks_upload: "Upload the WAV files to Second Life as sounds and place all of them in the root prim of the dedicated player alongside Core, List, and UI.",
+        own_tracks_play: "Open 📋 List → ⚙️ Settings → Reload. Check that Clip is set to 29.5 seconds, or enter 29.5 using Sec. After loading, choose your track under 🎵 Single and press ⏯️ on the main menu.",
         u1_h: "1. Getting Started",
         u1_1: "Touch the player and press ⏯️. If sounds are still loading, playback starts when loading finishes.",
         u1_2: "Menus follow your viewer language. The person who touched the player most recently can use the buttons.",
@@ -378,7 +456,7 @@
         o1_setup: "Place the matching Core, List, and UI scripts and the sounds in the root prim of a dedicated linkset. Use consecutive three-digit clip names starting at Track_000 or Track_001. The .wav extension is optional and case-insensitive. The player supports up to 100 tracks with 120 clips each and skips tracks with missing or duplicate clip numbers. Every time the player is rezzed, all three scripts reset. Core restores the leave distance, and List clears the saved selection before loading sounds.",
         o1_space: "Keep furniture and other objects separate from the player linkset. After loading, check the free= value in the owner's scan done message for List's available memory. If it is close to 1,536 bytes, distribute the sounds across dedicated players. Rezzing or resetting the scripts clears the floating text first. During loading, it shows “Loading”. If available memory falls below 1,536 bytes during loading, it shows “Low memory”.",
         o2_4: "If playback is silent, check the viewer’s master and sound effects volumes and your Windows output or VoiceMeeter routing.",
-        footer: "Elfen-Musikwerk v0.9.56 User Guide"
+        footer: "Elfen-Musikwerk v0.9.57 User Guide"
       }
     };
 

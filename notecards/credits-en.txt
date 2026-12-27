@@ -1,0 +1,13 @@
+[Credits]
+The tracks bundled with this player use the following singing voicebanks.
+
+《Singing Voicebanks》
+Lina (Lina-pon): Koharune Ami UTAU voicebank, “透明サイダー” 3.01 (voicebank by Amitaro / Amitaro's Voice Material Studio).
+Omochi-chan (佐倉望): Tsukuyomi-chan UTAU voicebank (CV: Rei Yumesaki).
+
+《Reference Terms》
+- Koharune Ami UTAU Voicebank Terms: https://amitaro.net/utau/licence01.html
+- Tsukuyomi-chan Character License: https://tyc.rei-yumesaki.net/about/terms/
+- Tsukuyomi-chan UTAU Voicebank Terms: https://tyc.rei-yumesaki.net/material/utau/terms/
+- Amitaro's Voice Material Studio Terms: https://amitaro.net/voice/voice_rule/
+- Amitaro's Voice Material Studio FAQ: https://amitaro.net/voice/faq/

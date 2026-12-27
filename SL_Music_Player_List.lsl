@@ -1,4 +1,4 @@
-// SL_Music_Player_List | Version: v0.9.56
+// SL_Music_Player_List | Version: v0.9.57
 // Catalog and saved selection, in the same root prim as Core and UI.
 
 string SET_KEY = "SL_Music_Player.index";
@@ -420,7 +420,7 @@ default
     state_entry()
     {
         llSetMemoryLimit(65536);
-        llOwnerSay("List v0.9.56 boot free=" + (string)llGetFreeMemory());
+        llOwnerSay("List v0.9.57 boot free=" + (string)llGetFreeMemory());
         llMessageLinked(LINK_THIS, LINK_CATALOG, "O", NULL_KEY);
     }
 

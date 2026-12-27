@@ -1,4 +1,4 @@
-// SL_Music_Player_Core | Version: v0.9.56
+// SL_Music_Player_Core | Version: v0.9.57
 // Put Core, List, UI, and sounds in the root prim of a dedicated linkset.
 
 integer NOW_PLAYING_TITLE_BYTES = 64; // UTF-8 display limit (1-64 bytes).
@@ -508,7 +508,7 @@ default
     {
         llSetText("", ZERO_VECTOR, 0.0);
         llSetMemoryLimit(65536);
-        llOwnerSay("Core v0.9.56 boot free=" + (string)llGetFreeMemory());
+        llOwnerSay("Core v0.9.57 boot free=" + (string)llGetFreeMemory());
         integer saved = (integer)llLinksetDataRead("SLMP.leave");
         if (saved >= 1 && saved <= 256) OPERATOR_LIMIT = (float)saved;
         llSetSoundQueueing(FALSE);

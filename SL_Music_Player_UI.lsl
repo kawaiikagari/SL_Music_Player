@@ -1,4 +1,4 @@
-// SL_Music_Player_UI | Version: v0.9.56
+// SL_Music_Player_UI | Version: v0.9.57
 // Put in the same prim as SL_Music_Player_Core.
 
 integer LINK_CMD = 9001;
@@ -14,6 +14,7 @@ string GUIDE_URL = "https://kawaiikagari.github.io/SL_Music_Player/";
 
 key gLicenseQuery;
 integer gLicenseLine;
+string gLicenseCard;
 integer gChannel;
 integer gMode = 0;     // 0:main, 1:list, 2:settings, 3:sec_input, 4:track_cfg, 5:leave_input
 integer gPickMode = 1; // 0:replace queue, 1:queue select (append/remove play order)
@@ -194,10 +195,10 @@ openMenu(key id, integer mode)
     if (mode == 2)
     {
         if (jp)
-            llDialog(id, "設定（オーナー限定） v0.9.56\n曲: " + gInfo + detailsLine + "\n区間: " + gSec + "秒（待機＝キャッシュバッファ）\n離脱距離: " + gLeave + "m",
+            llDialog(id, "設定（オーナー限定） v0.9.57\n曲: " + gInfo + detailsLine + "\n区間: " + gSec + "秒（待機＝キャッシュバッファ）\n離脱距離: " + gLeave + "m",
                 ["再読込", "離脱距離", "テスト", "秒数", "待機-", "待機+", "表示", "🔼戻る", "❌️閉じる"], gChannel);
         else
-            llDialog(id, "Settings (Owner Only) v0.9.56\nTrack: " + gInfo + detailsLine + "\nClip: " + gSec + "s (Wait = cache buffer)\nLeave: " + gLeave + "m",
+            llDialog(id, "Settings (Owner Only) v0.9.57\nTrack: " + gInfo + detailsLine + "\nClip: " + gSec + "s (Wait = cache buffer)\nLeave: " + gLeave + "m",
                 ["Reload", "Leave", "Test", "Sec", "Wait-", "Wait+", "Text", "Back", "Close"], gChannel);
         return;
     }
@@ -285,7 +286,7 @@ default
         }
         if (data != "") llRegionSayTo(gViewer, 0, data);
         ++gLicenseLine;
-        gLicenseQuery = llGetNotecardLine("license", gLicenseLine);
+        gLicenseQuery = llGetNotecardLine(gLicenseCard, gLicenseLine);
     }
 
     state_entry()
@@ -482,8 +483,10 @@ default
         {
             gLicenseLine = 0;
             gLicenseQuery = NULL_KEY;
-            if (llGetInventoryType("license") == INVENTORY_NOTECARD)
-                gLicenseQuery = llGetNotecardLine("license", 0);
+            gLicenseCard = "license-en";
+            if (isJa(id)) gLicenseCard = "license-jp";
+            if (llGetInventoryType(gLicenseCard) == INVENTORY_NOTECARD)
+                gLicenseQuery = llGetNotecardLine(gLicenseCard, 0);
             if (gLicenseQuery == NULL_KEY) llRegionSayTo(id, 0, "-");
             openMenu(id, 1);
             return;

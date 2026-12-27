@@ -1,0 +1,13 @@
+【クレジット】
+本プレーヤに同梱の楽曲に含まれる歌唱ボイスは以下のとおりです。
+
+《歌唱ボイス》
+リナ（リナぽん）：小春音アミ 単連統合「透明サイダー」3.01（音源提供：あみたろの声素材工房／あみたろ）
+佐倉望（おもちちゃん）：つくよみちゃんUTAU音源（CV：夢前黎）
+
+《参照規約》
+・UTAU音源・小春音アミ 利用規約: https://amitaro.net/utau/licence01.html
+・つくよみちゃんキャラクターライセンス: https://tyc.rei-yumesaki.net/about/terms/
+・つくよみちゃんUTAU音源 利用規約: https://tyc.rei-yumesaki.net/material/utau/terms/
+・あみたろの声素材工房 ご利用規約: https://amitaro.net/voice/voice_rule/
+・あみたろの声素材工房 よくある質問: https://amitaro.net/voice/faq/

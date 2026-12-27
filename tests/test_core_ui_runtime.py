@@ -1138,18 +1138,28 @@ async def tests():
         assert w.ui.dialogs[-1][1].splitlines()[1] == hover[-1].splitlines()[1]
         assert w.ui.dialogs[-1][2] == menu
         assert w.ui.dialogs[-1][1].splitlines()[-1] == hover[-1].splitlines()[-1] == 'Mode: Seq.  Songs: 0'
+        ui = w.ui.script
+        w.ui.language = 'ja-JP' if jp else 'fr-FR'
+        card = 'license-jp' if jp else 'license-en'
+        other_card = 'license-en' if jp else 'license-jp'
+        ui.builtin_funcs['llGetInventoryType'] = lambda name: 7 if name in (other_card, 'license') else -1
         await w.button(menu[4])
         assert w.ui.messages[-1] == (OWNER, '-')
-        ui = w.ui.script
         sent = []
         ui.builtin_funcs['llInstantMessage'] = lambda av, msg: sent.append((av, msg))
-        ui.builtin_funcs['llGetInventoryType'] = lambda name: 7 if name == 'license' else -1
-        ui.builtin_funcs['llGetNotecardLine'] = lambda name, line: OWNER
+        ui.builtin_funcs['llGetInventoryType'] = lambda name: 7 if name in (card, other_card) else -1
+        reads = []
+        ui.builtin_funcs['llGetNotecardLine'] = lambda name, line: reads.append((name, line)) or OWNER
+        start = len(w.ui.messages)
         await w.button(menu[4])
-        for line in ('Voice A', 'Voice B', '\n\n\n'):
+        w.ui.language = 'fr-FR' if jp else 'ja-JP'
+        lines = (REPO / 'notecards' / f'{card}.txt').read_text(encoding='utf-8').splitlines()
+        for line in [*lines, '\n\n\n']:
             ui.queue_event('dataserver', [OWNER, line])
             await ui.execute()
-        assert w.ui.messages[-2:] == [(OWNER, 'Voice A'), (OWNER, 'Voice B')]
+        assert reads == [(card, i) for i in range(len(lines) + 1)]
+        assert w.ui.messages[start:] == [(OWNER, line) for line in lines if line]
+        w.ui.language = lang
         await w.button('📖取説' if jp else '📖 Guide')
         prompt = 'SL Music Playerの取扱説明書を開きますか？' if jp else 'Open the SL Music Player user guide?'
         assert urls == [(OWNER, prompt, 'https://kawaiikagari.github.io/SL_Music_Player/')]
@@ -1303,7 +1313,7 @@ async def tests():
     w.library.fail = True
     assert not await w.seed_selection('CA')
     assert w.core.script.gSetList == 'B'
-    print('v0.9.56 passed schedule, permissions, explicit start, delayed one-slot audio queue, two full 20-track rounds in sequential and random order, bilingual live dialogs, complete selection titles, and low-memory scan abort and reload.')
-    print('v0.9.56 and v0.9.7.1 passed bilingual playback title and UTF-8 byte limit checks.')
+    print('v0.9.57 passed schedule, permissions, explicit start, delayed one-slot audio queue, two full 20-track rounds in sequential and random order, bilingual live dialogs, complete selection titles, and low-memory scan abort and reload.')
+    print('v0.9.57 and v0.9.7.1 passed bilingual playback title and UTF-8 byte limit checks.')
 
 asyncio.run(tests())
