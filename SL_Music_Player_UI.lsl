@@ -1,4 +1,4 @@
-// SL_Music_Player_UI | Version: v0.9.43
+// SL_Music_Player_UI | Version: v0.9.46
 // Put in the same prim as SL_Music_Player_Core.
 
 integer LINK_CMD = 9001;
@@ -175,10 +175,10 @@ openMenu(key id, integer mode)
     if (mode == 2)
     {
         if (jp)
-            llDialog(id, "設定（オーナー限定） v0.9.43\n曲: " + gInfo + detailsLine + "\n区間: " + gSec + "秒（待機＝キャッシュバッファ）\n離脱距離: " + gLeave + "m",
+            llDialog(id, "設定（オーナー限定） v0.9.46\n曲: " + gInfo + detailsLine + "\n区間: " + gSec + "秒（待機＝キャッシュバッファ）\n離脱距離: " + gLeave + "m",
                 ["再読込", "離脱距離", "テスト", "秒数", "待機-", "待機+", "表示", "🔼戻る", "❌️閉じる"], gChannel);
         else
-            llDialog(id, "Settings (Owner Only) v0.9.43\nTrack: " + gInfo + detailsLine + "\nClip: " + gSec + "s (Wait = cache buffer)\nLeave: " + gLeave + "m",
+            llDialog(id, "Settings (Owner Only) v0.9.46\nTrack: " + gInfo + detailsLine + "\nClip: " + gSec + "s (Wait = cache buffer)\nLeave: " + gLeave + "m",
                 ["Reload", "Leave", "Test", "Sec", "Wait-", "Wait+", "Text", "Back", "Close"], gChannel);
         return;
     }

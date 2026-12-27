@@ -583,6 +583,89 @@ async def setlist_transport():
     assert c.gSetList == '' and c.gOrder == 'ABC' and c.gSelected == 0
 
 
+async def rebuild_changed_setlist():
+    w = Pair(['A_000', 'A_001', 'B_000', 'C_000'])
+    await w.start()
+    await w.ready()
+    core = w.core.script
+    queued = []
+
+    def play(name, volume):
+        w.core.played.append(name)
+        queued.append(name)
+
+    core.builtin_funcs['llPlaySound'] = play
+    core.builtin_funcs['llStopSound'] = queued.clear
+
+    async def command(message, avatar=OWNER):
+        w.bus.append((9001, message, avatar))
+        await w.drain()
+
+    await command('SEL:0')
+    await command('PLAY')
+    for _ in range(40):
+        await w.tick()
+        if core.gQueuedClip == 1:
+            break
+    assert queued == ['A_000', 'A_001']
+    boundary = core.gClipEnd
+    await command('SEL:0')
+    message = 'リスト保存失敗 現状のリスト再生を継続します。'
+    messages_before_failure = len(w.core.messages)
+    w.core.fail = True
+    await command('SEL:1', VISITOR)
+    await command('RSV_CLR', OWNER)
+    w.core.fail = False
+    assert [entry for entry in w.core.messages[messages_before_failure:] if isinstance(entry, tuple)] == [
+        (VISITOR, message), (OWNER, message),
+    ]
+    assert core.gSetList == core.gOrder == 'A' and core.gClipEnd == boundary
+    assert core.gPhase == 3 and core.gClip == 0 and core.gQueuedClip == 1
+    assert queued == ['A_000', 'A_001']
+
+    write = core.builtin_funcs['llLinksetDataWrite']
+    writes = []
+
+    def record_write(key, value):
+        writes.append(key)
+        return write(key, value)
+
+    core.builtin_funcs['llLinksetDataWrite'] = record_write
+    free_memory = w.core.free_memory
+    w.core.free_memory = 1400
+    await command('RSV_ALL', VISITOR)
+    assert not writes
+    assert w.core.messages[-2:] == [
+        'Core setlist save aborted: low memory, free=1400',
+        (VISITOR, message),
+    ]
+    assert core.gSetList == core.gOrder == 'A' and core.gClipEnd == boundary
+    w.core.free_memory = free_memory
+
+    await command('SEL:1')
+    assert not queued and core.gQueuedClip == -1
+    assert core.gClipEnd == core.gNextSoundAt == core.gWarmUntil == 0
+    assert core.gOrder == 'B' and core.gRunPos == core.gClip == 0
+    for _ in range(40):
+        await w.tick()
+        if queued:
+            break
+    assert queued == ['B_000'] and core.gClipEnd > w.core.now
+
+    await command('RSV_TOG:2')
+    assert core.gOrder == 'BC' and not queued
+    await command('PAUSE')
+    w.core.free_memory = 1400
+    await command('RSV_CLR')
+    w.core.free_memory = free_memory
+    assert not core.gOrder and not core.gPhase and not queued
+    await command('PLAY')
+    assert core.gOrder == 'ABC' and core.gSelected == 0
+    await command('SEL:2')
+    await command('RSV_ALL')
+    assert core.gSetList == core.gOrder == 'ABC' and core.gClipEnd == 0
+
+
 async def default_setlist_im():
     w = Pair([f'Song{i:03d}_000' for i in range(1, 101)])
     await w.start()
@@ -604,7 +687,11 @@ async def default_setlist_im():
     assert '[1] Song001' not in w.ui.dialogs[-1][1]
     await w.button('2')
     assert '2. [1] Song002' in w.ui.dialogs[-1][1]
+    assert w.core.script.gOrder == 'B'
+    await w.button('クリア')
+    assert w.core.script.gSetList == ''
     assert len(w.core.script.gOrder) == 100
+    assert w.core.script.gSelected == 0
     empty = Pair([])
     await empty.start()
     await empty.ready()
@@ -647,6 +734,7 @@ async def tests():
     await picker_with_low_core_memory()
     await default_setlist_im()
     await setlist_transport()
+    await rebuild_changed_setlist()
     await im_header_symbols()
     await early_reservation()
     await low_memory_scan()
@@ -908,7 +996,7 @@ async def tests():
     w.core.fail = True
     assert not await w.core.script.saveSetList('CA')
     assert w.core.script.gSetList == 'B'
-    print('v0.9.43 passed schedule, permissions, explicit start, delayed one-slot audio queue, two full 20-track rounds in sequential and random order, bilingual live dialogs, complete selection titles, and low-memory scan abort and reload.')
-    print('v0.9.43 and v0.9.7.1 passed bilingual playback title and UTF-8 byte limit checks.')
+    print('v0.9.46 passed schedule, permissions, explicit start, delayed one-slot audio queue, two full 20-track rounds in sequential and random order, bilingual live dialogs, complete selection titles, and low-memory scan abort and reload.')
+    print('v0.9.46 and v0.9.7.1 passed bilingual playback title and UTF-8 byte limit checks.')
 
 asyncio.run(tests())

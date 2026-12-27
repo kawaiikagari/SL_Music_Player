@@ -1,5 +1,5 @@
-// SL_Music_Player_Core | Version: v0.9.43
-// Put together with sounds in the root prim.
+// SL_Music_Player_Core | Version: v0.9.46
+// Put Core, UI, and sounds in the root prim of a dedicated linkset.
 
 integer NOW_PLAYING_TITLE_BYTES = 64; // UTF-8 display limit (1-64 bytes).
 
@@ -179,41 +179,48 @@ string effectiveSetRefs()
     return allRefs();
 }
 
-string sanitizeRefs(string refs)
+integer canSaveSongs()
 {
-    integer n = trackCount();
-    string out = "";
-    integer i;
-    for (i = 0; i < llStringLength(refs); ++i)
-    {
-        string tok = llGetSubString(refs, i, i);
-        integer idx = llSubStringIndex(IDS, tok);
-        if (idx >= 0 && idx < n && llSubStringIndex(out, tok) < 0)
-            out += tok;
-    }
-    return out;
+    integer free = llGetFreeMemory();
+    if (free >= SCAN_MIN_FREE) return TRUE;
+    llOwnerSay("Core setlist save aborted: low memory, free=" + (string)free);
+    return FALSE;
 }
 
+// Callers supply unique track references from the current catalog.
 integer saveSetList(string refs)
 {
-    refs = sanitizeRefs(refs);
+    if (refs != "")
+    {
+        if (!canSaveSongs()) return FALSE;
+    }
     string current = llLinksetDataRead(SET_KEY);
     string bank = "a";
     if (llGetSubString(current, 0, 0) == "a") bank = "b";
     integer i;
     for (i = 0; i < llStringLength(refs); ++i)
     {
-        if (llGetFreeMemory() < SCAN_MIN_FREE) return FALSE;
+        if (!canSaveSongs()) return FALSE;
         integer t = llSubStringIndex(IDS, llGetSubString(refs, i, i));
         string number = (string)(i + 1);
         if (i < 9) number = "0" + number;
         string row = number + "|" + trackTitle(t)
             + "|" + llGetSubString("00" + (string)trackMax(t), -3, -1);
         string k = "SL_Music_Player.song." + bank + (string)i;
-        if (llLinksetDataWrite(k,row) && llLinksetDataRead(k) != row) { llOwnerSay("Song save failed"); return FALSE; }
+        integer result = llLinksetDataWrite(k, row);
+        if (result && llLinksetDataRead(k) != row)
+        {
+            llOwnerSay("Song save failed: row=" + number + " code=" + (string)result);
+            return FALSE;
+        }
     }
     string index = bank + (string)llStringLength(refs);
-    if (llLinksetDataWrite(SET_KEY,index) && llLinksetDataRead(SET_KEY) != index) { llOwnerSay("Index save failed"); return FALSE; }
+    integer result = llLinksetDataWrite(SET_KEY, index);
+    if (result && llLinksetDataRead(SET_KEY) != index)
+    {
+        llOwnerSay("Index save failed: code=" + (string)result);
+        return FALSE;
+    }
     gSetList = refs;
     for (i = 0; i < (integer)llGetSubString(current, 1, -1) && i < MAX_TRACKS; ++i)
         llLinksetDataDelete("SL_Music_Player.song." + llGetSubString(current, 0, 0) + (string)i);
@@ -231,7 +238,11 @@ restoreSelection()
         integer separator = llSubStringIndex(row, "|");
         if (separator < 0) jump nextRow;
         integer t = trackIndex(llGetSubString(row, separator + 1, -5));
-        if (t >= 0) gSetList += llGetSubString(IDS,t,t);
+        if (t >= 0)
+        {
+            string ref = llGetSubString(IDS, t, t);
+            if (llSubStringIndex(gSetList, ref) < 0) gSetList += ref;
+        }
         @nextRow;
     }
 }
@@ -304,6 +315,13 @@ integer operatorNearby(key av)
     return llVecDist(llGetPos(), llList2Vector(d, 0)) < OPERATOR_LIMIT;
 }
 
+clearLookahead()
+{
+    gNextFirst = -1;
+    gLookTrack = -1;
+    gLookParts = 0;
+}
+
 clearPlayback(integer rewind)
 {
     gPendingPlay = NULL_KEY;
@@ -312,13 +330,19 @@ clearPlayback(integer rewind)
     gPaused = FALSE;
     gQueuedClip = -1;
     gPreloadedThrough = -1;
+    gWarmIndex = 0;
+    gWarmEnd = 0;
+    gWarmUntil = 0.0;
+    gNextSoundAt = 0.0;
+    gClipEnd = 0.0;
     if (rewind)
     {
         gClip = 0;
         gOperator = NULL_KEY;
         gOrder = "";
         gRunPos = 0;
-        gNextFirst = -1;
+        gRunRandom = FALSE;
+        clearLookahead();
     }
 }
 
@@ -329,12 +353,13 @@ stopAudio(integer rewind)
     llSleep(0.2);
     llStopSound();
     clearPlayback(rewind);
+    clearLookahead();
 }
 
 prepareSongState(integer index, integer firstClip, integer natural)
 {
     integer warmed = 0;
-    if (index == gLookTrack && firstClip == 0) warmed = gLookParts;
+    if (natural && index == gLookTrack && firstClip == 0) warmed = gLookParts;
     gLookTrack = -1;
     gLookParts = 0;
     if (natural) clearPlayback(FALSE);
@@ -408,24 +433,41 @@ integer upcomingTrack()
     return runTrackAt(pos);
 }
 
-startSet(string refs, key av, integer fromEnd)
+integer startSet(string refs, key av, integer fromEnd)
 {
-    if (refs == "" || !gReady || !operatorNearby(av)) return;
+    if (refs == "" || !gReady || !operatorNearby(av)) return FALSE;
     integer random = gRandom && llStringLength(refs) >= 2;
-    if (random && llGetFreeMemory() < SCAN_MIN_FREE) return;
+    if (random && llGetFreeMemory() < SCAN_MIN_FREE) return FALSE;
+    stopAudio(TRUE);
     gOrder = refs;
     if (random) gOrder = makeOrder(refs, TRUE, -1);
     gRunRandom = random;
-    gNextFirst = -1;
     gOperator = av;
     integer position;
     if (fromEnd) position = llStringLength(gOrder) - 1;
-    playRunPosition(position, 0, FALSE);
+    playRunPosition(position, 0, TRUE);
+    return TRUE;
 }
 
 startCurrentSet(key av, integer fromEnd)
 {
     startSet(effectiveSetRefs(), av, fromEnd);
+}
+
+updateSetList(string refs, key requester)
+{
+    if (refs == gSetList) { pushStatus(TRUE); return; }
+    if (saveSetList(refs))
+    {
+        if (gPhase)
+        {
+            if (startSet(effectiveSetRefs(), gOperator, FALSE)) return;
+            stopAudio(TRUE);
+        }
+        else if (gPaused) stopAudio(TRUE);
+    }
+    else llRegionSayTo(requester, 0, "リスト保存失敗 現状のリスト再生を継続します。");
+    pushStatus(TRUE);
 }
 
 requestPlay(key av)
@@ -628,7 +670,7 @@ default
     state_entry()
     {
         llSetMemoryLimit(65536);
-        llOwnerSay("Core v0.9.43 boot free=" + (string)llGetFreeMemory());
+        llOwnerSay("Core v0.9.46 boot free=" + (string)llGetFreeMemory());
         integer saved = (integer)llLinksetDataRead("SLMP.leave");
         if (saved >= 1 && saved <= 256) OPERATOR_LIMIT = (float)saved;
         clearPlayerData();
@@ -688,6 +730,7 @@ default
         if (str == "REP")
         {
             gRepeat = (gRepeat + 1) % 3;
+            clearLookahead();
             sendStatus(TRUE, id);
             return;
         }
@@ -739,15 +782,14 @@ default
         if (str == "RSV_ALL")
         {
             string refs = allRefs();
-            if (gReady && refs != "") saveSetList(refs);
-            pushStatus(TRUE);
+            if (gReady && refs != "") updateSetList(refs, id);
+            else pushStatus(TRUE);
             return;
         }
         if (!gReady) return;
         if (str == "RSV_CLR")
         {
-            saveSetList("");
-            pushStatus(TRUE);
+            updateSetList("", id);
             return;
         }
         if (llGetSubString(str, 0, 7) == "RSV_TOG:")
@@ -760,8 +802,7 @@ default
                 string nextList = gSetList;
                 if (pos < 0) nextList += tok;
                 else nextList = llDeleteSubString(nextList, pos, pos);
-                saveSetList(nextList);
-                pushStatus(TRUE);
+                updateSetList(nextList, id);
             }
             return;
         }
@@ -770,8 +811,7 @@ default
             integer idx = (integer)llGetSubString(str, 4, -1);
             if (idx >= 0 && idx < trackCount())
             {
-                saveSetList(llGetSubString(IDS, idx, idx));
-                pushStatus(TRUE);
+                updateSetList(llGetSubString(IDS, idx, idx), id);
             }
             return;
         }
